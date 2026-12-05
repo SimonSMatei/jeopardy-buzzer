@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -130,21 +131,25 @@ def validate(data) -> list[str]:
 
 def _validate_categories(categories: list) -> list[str]:
     errors: list[str] = []
-    first_values = None  # the values of the first good category, e.g. [100, ..., 500]
+    valid: list[tuple[str, tuple[int, ...]]] = []  # (label, values) of each valid category
 
     for i, category in enumerate(categories, start=1):
         cat_errors, label, values = _validate_category(i, category)
         errors += cat_errors
-        if values is None:
-            continue
-        # Every category needs the same values, otherwise the grid rows don't line up.
-        if first_values is None:
-            first_values = (label, values)
-        elif values != first_values[1]:
-            errors.append(
-                f"{label} has values {values}, but {first_values[0]} has "
-                f"{first_values[1]}. Every category needs the same values."
-            )
+        if values is not None:
+            valid.append((label, tuple(values)))  # tuples can be counted; lists can't
+
+    # Every category needs the same values, otherwise the grid rows don't line up.
+    # Any values are allowed (100-500, 200-1000, ...): the set most categories use is
+    # treated as correct, and the odd ones out are reported. On a tie, the earlier wins.
+    if valid:
+        usual, _count = Counter(values for _label, values in valid).most_common(1)[0]
+        for label, values in valid:
+            if values != usual:
+                errors.append(
+                    f"{label} has values {list(values)}, but most categories use "
+                    f"{list(usual)}. Every category needs the same values."
+                )
     return errors
 
 

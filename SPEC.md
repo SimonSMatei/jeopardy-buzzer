@@ -127,6 +127,15 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 - Loaded automatically at startup. Validate it and print clear errors (missing values,
   wrong count, etc.).
 - `final` is optional.
+- Point values are free to choose (e.g. 200-1000), but every category must use the same
+  values so the grid rows line up. Errors name the categories that differ from the majority.
+- Upload from the browser (for less technical hosts): the server always starts, even with
+  a missing or broken `questions.json`. Until valid questions are loaded, the `/host`
+  setup screen shows an upload box and lists any problems on the page. A valid upload is
+  saved as `questions.json`. A "Use sample questions" button loads
+  `questions.example.json`; there is no silent fallback to the samples.
+  (Until this is built, `run.py` stops with a clear message if the file is missing.)
+- The real `questions.json` is kept out of git so players can't look up the answers.
 - The validation code lives in its own module so a separate question-builder script
   (planned by Simon) can reuse it to check the files it produces.
 
@@ -135,6 +144,17 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 - Default number of teams (5) and default team names. Colors are fixed (see Teams and colors).
 - Answer timer length, wrong-answer deduction on/off, early-buzz penalty length.
 - Remote button mode: "tap" (default) or "hold".
+
+## Host PIN
+
+- `/host` and `/remote` ask for a short host PIN before showing any controls, so players
+  on the same Wi-Fi can't open them and change scores.
+- The PIN is set in `config.json`. If none is set, the server makes up a random 4-digit
+  PIN at startup and prints it in the terminal.
+- Once entered, the browser remembers it (so reconnecting or reloading doesn't ask again).
+- The server checks the PIN on every host action (scoring, opening buzzers, uploads), not
+  just on the page: hiding the buttons alone wouldn't stop someone sending the messages.
+- Team buzzer pages and `/board` need no PIN.
 
 ## Reliability
 
@@ -160,7 +180,14 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 ## Build milestones (build and test in this order, commit after each)
 
 1. Server + `/board` + `/host` with keyboard buzzers 1-6, game setup (4-6 teams),
-   scoring, undo, questions loading.
+   scoring, undo, questions loading. Split into small reviewed steps:
+   1. Project skeleton (done)
+   2. Load and check questions (done)
+   3. Game logic in plain Python, with tests
+   4. WebSocket hub
+   5. `/board` page
+   6. `/host` page: setup screen, questions upload, host PIN, scoring, keyboard shortcuts
+   7. End-to-end keyboard test game, then commit
 2. `/buzz` phone pages and the `/remote` host phone over WebSockets: lockout rules,
    tap/hold modes, connection status, reconnect, ping display.
 3. Sound effects, timer, QR codes, saving and restoring state, the buzz log.

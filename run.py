@@ -33,23 +33,16 @@ def get_local_ip() -> str:
         return "127.0.0.1"  # not connected to any network
 
 
-def choose_questions_file() -> Path:
-    if len(sys.argv) > 1:
-        return Path(sys.argv[1])
-    if not DEFAULT_QUESTIONS.exists() and EXAMPLE_QUESTIONS.exists():
-        print(f"WARNING: {DEFAULT_QUESTIONS} not found, using the sample clues "
-              f"in {EXAMPLE_QUESTIONS}.")
-        return EXAMPLE_QUESTIONS
-    return DEFAULT_QUESTIONS
-
-
 def main() -> None:
-    questions_file = choose_questions_file()
+    questions_file = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_QUESTIONS
     try:
         questions = load_questions(questions_file)
     except QuestionsError as e:
         print(e)
-        print("Fix the file and run again.")
+        if not questions_file.exists():
+            print(f"To play the sample clues instead:  python run.py {EXAMPLE_QUESTIONS}")
+        else:
+            print("Fix the file and run again.")
         sys.exit(1)
     app.state.questions = questions  # the rest of the app reads them from here
 
