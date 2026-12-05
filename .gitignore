@@ -1,0 +1,8 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime files written while a game is running
+state.json
+logs/
