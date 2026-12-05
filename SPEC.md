@@ -1,0 +1,167 @@
+# Jeopardy Buzzer App - Spec
+
+A local web app for running Bible & Christmas Jeopardy at a church youth Christmas party.
+The goal is to end arguments over who buzzed first and over scoring: the app decides who
+buzzed first, and only the host can change scores.
+
+- Event: December 19. Must be finished and tested by December 12.
+- Teams: 4 to 6 teams (the host picks the number at game setup), about 4 players each.
+  One buzzer device per team: phones or tablets set up beforehand on volunteer devices.
+- Built to be reusable for future events, not just this party.
+- Runs entirely on one Windows laptop (Python 3.14) on a local network. No internet needed.
+- The laptop drives a TV over HDMI as an extended display: `/board` goes full-screen on
+  the TV, `/host` stays on the laptop screen.
+
+## Tech stack
+
+- Backend: Python 3, FastAPI + uvicorn, WebSockets for all real-time communication.
+- Frontend: plain HTML, CSS and vanilla JavaScript (no build step, no frameworks).
+- Data: questions in a JSON file; game state saved to a JSON file after every change.
+- Run with one command, e.g. `python run.py`, which serves on `0.0.0.0:8000`
+  and prints the laptop's local IP address and the team buzzer URLs.
+
+## Teams and colors
+
+- Team colors, in this order: Blue, Red, Yellow, Green, Purple, Orange.
+  Team N always gets color N, so a 4-team game uses Blue, Red, Yellow, Green.
+- Game setup screen on `/host` (before the first clue): choose 4, 5 or 6 teams and
+  edit team names (default names are the color names). Changing this resets scores.
+- One device per team: if a second device opens the same team's buzzer page, the newest
+  connection takes over and the host's connection panel shows that it happened.
+
+## Pages
+
+### 1. `/board` - TV screen
+- Jeopardy grid: 5-6 categories x 5 values (100-500). Used clues are greyed out.
+- Scoreboard with every team's name, color and score, always visible.
+- A one-time "Click to start" overlay so the browser allows sound to play.
+- When a clue is selected: full-screen clue text.
+- When a team buzzes in: big banner with the team name and color, plus a sound.
+- Shows a simple countdown timer while a team answers (length configurable, default 10 s).
+- At the start of the game: a QR code for each team that opens that team's buzzer page.
+
+### 2. `/host` - host controls (laptop or the host's phone)
+- Pick a clue from the grid. The host sees the clue AND the answer; the board shows only the clue.
+- "Open buzzing" button. Buzzing is closed until the host presses it (after reading the clue aloud).
+- When a team buzzes: shows which team, with "Correct" and "Wrong" buttons.
+  - Correct: add the clue value to that team, close the clue, return to the grid.
+  - Wrong: subtract the value (configurable on/off, default ON), lock that team out
+    for this clue, and reopen buzzing for the remaining teams.
+- "No one got it / reveal answer" button: shows the answer on the board, closes the clue.
+- "Undo last scoring action" button (multi-level undo).
+- Manual score adjust (+/-) for each team, for fixing mistakes.
+- Connection panel: each team's status (connected / disconnected) and ping in ms,
+  updated every few seconds. Highlight pings over 100 ms in yellow and over 250 ms in red.
+- "Reset game" with a confirmation step.
+
+### 3. `/remote` - host's phone remote
+A phone page the host holds while reading clues, so they don't have to stand at the laptop.
+- One big "OPEN BUZZERS" button that controls when teams can buzz. Two modes, chosen in config.json:
+  - **Tap mode (default):** tap once after finishing the clue to open buzzing.
+  - **Hold mode:** hold the button while reading; buzzing opens on release.
+    Buzzing must only open on a real release (`touchend`), never on `touchcancel`
+    or if the phone loses connection mid-hold. If the remote disconnects, buzzing stays closed.
+- Below the big button: "Correct", "Wrong", "Undo" and "No one got it" buttons, plus the
+  current clue and its answer (only the host sees the answer).
+- Shows which team buzzed in, with their color, so the host can call on them.
+- Same reconnect and connected/disconnected indicator as the team buzzers.
+- Vibrates when a team buzzes in (Android only; iPhones can't vibrate from a web page,
+  so the screen also flashes the team's color).
+- The `/host` page on the laptop keeps all the same controls as an override, in case the
+  host's phone dies. Both stay in sync.
+
+### 4. `/buzz?team=N` - team buzzer page (phones/tablets, N = 1-6)
+- One huge button filling most of the screen, in the team's color, with the team name.
+- Button states, clearly visible:
+  - Waiting (buzzing closed): grey, "Wait..."
+  - Open: bright team color, "BUZZ!"
+  - You buzzed first: flashing, "You're in!"
+  - Someone else got it / you're locked out: dim, shows who buzzed.
+- Big CONNECTED / DISCONNECTED indicator. Auto-reconnect with no page refresh needed.
+- Keep the screen awake. The Screen Wake Lock API only works over HTTPS, and phones load
+  the page over plain `http://`, so use a fallback (a tiny muted looping video) and also
+  set the volunteer devices' screen timeout to the maximum during setup.
+- Responds on touchstart (not click) for the lowest delay. Vibrate on buzz if supported
+  (Android only).
+- Must work in mobile Chrome and Safari.
+
+## Buzzing rules (the important part)
+
+- The server is the only judge of who was first: the first valid buzz message it
+  receives after buzzing opens wins. Use a lock so two near-simultaneous buzzes can't both win.
+- Every buzz after the first is ignored until the host acts (Correct / Wrong / close clue).
+- Early-buzz penalty: if a team presses while buzzing is closed, that team is locked out
+  for 0.5 s after buzzing opens (configurable; can be disabled).
+- A team that answered wrong can't buzz again on the same clue.
+- Log every buzz (team, server timestamp, accepted or ignored) to a file, so any
+  dispute can be checked afterwards.
+
+## Keyboard input (testing and backup buzzers)
+
+- Keys 1-6 act as buzzers for teams 1-6 (same rules as phones) on both `/host` and
+  `/board`. Only the focused window receives keys, and with the TV as a second screen
+  the focused window will normally be `/host`, so the keys must work there.
+- This allows testing without phones, and lets USB/Arduino keyboard buzzers be
+  plugged in later as a backup with no code changes.
+- Host keyboard shortcuts on `/host`: Space = open buzzing, C = correct, W = wrong,
+  U = undo, Esc = back to the grid.
+
+## Questions file (`questions.json`)
+
+```json
+{
+  "title": "Christmas Jeopardy",
+  "categories": [
+    {
+      "name": "Birth of Jesus",
+      "clues": [
+        { "value": 100, "clue": "The town where Jesus was born", "answer": "Bethlehem" },
+        { "value": 200, "clue": "...", "answer": "..." }
+      ]
+    }
+  ],
+  "final": { "category": "...", "clue": "...", "answer": "..." }
+}
+```
+
+- Loaded automatically at startup. Validate it and print clear errors (missing values,
+  wrong count, etc.).
+- `final` is optional.
+- The validation code lives in its own module so a separate question-builder script
+  (planned by Simon) can reuse it to check the files it produces.
+
+## Config (`config.json`)
+
+- Default number of teams (5) and default team names. Colors are fixed (see Teams and colors).
+- Answer timer length, wrong-answer deduction on/off, early-buzz penalty length.
+- Remote button mode: "tap" (default) or "hold".
+
+## Reliability
+
+- Save the full game state to `state.json` after every change. If the server or laptop
+  restarts, load it and continue the game where it left off.
+- Phones that reconnect get the current state immediately.
+- No external CDNs: every asset (JS, fonts, sounds, QR code generation) is served
+  locally so the app works with no internet.
+
+## Venue checklist (before December 12)
+
+- Allow Python through Windows Firewall on private networks (port 8000).
+- Check that the venue Wi-Fi lets devices reach each other: some networks use "client
+  isolation", which blocks this. Backup plan: a travel router or a phone hotspot.
+- Set the laptop to never sleep, and set up the TV as an extended display.
+- Run a full test game at the venue if possible.
+
+## Out of scope for the first version
+
+- Daily Doubles and Final Jeopardy wagering (nice-to-have after everything else works).
+- Accounts, a database, cloud hosting.
+
+## Build milestones (build and test in this order, commit after each)
+
+1. Server + `/board` + `/host` with keyboard buzzers 1-6, game setup (4-6 teams),
+   scoring, undo, questions loading.
+2. `/buzz` phone pages and the `/remote` host phone over WebSockets: lockout rules,
+   tap/hold modes, connection status, reconnect, ping display.
+3. Sound effects, timer, QR codes, saving and restoring state, the buzz log.
+4. Polish and a full test game with 5 real phones. Optional: Daily Double / Final Jeopardy.
