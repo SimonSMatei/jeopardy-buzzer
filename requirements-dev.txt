@@ -1,0 +1,3 @@
+# Only needed while developing (running tests), not on game night.
+-r requirements.txt
+pytest==9.2.0

@@ -5,32 +5,18 @@ Usage:
     python run.py other-file.json  uses another questions file
 """
 
-import socket
 import sys
 from pathlib import Path
 
 import uvicorn
 
 from src.server.main import app
+from src.server.network import get_local_ips
 from src.server.questions import QuestionsError, load_questions, summary
 
 PORT = 8000
 DEFAULT_QUESTIONS = Path("questions.json")
 EXAMPLE_QUESTIONS = Path("questions.example.json")
-
-
-def get_local_ip() -> str:
-    """Find this laptop's IP address on the local network (e.g. 192.168.1.23).
-
-    Connecting a UDP socket sends no data; it only makes Windows pick the network
-    interface it would use, so this works even without internet.
-    """
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"  # not connected to any network
 
 
 def main() -> None:
@@ -46,13 +32,21 @@ def main() -> None:
         sys.exit(1)
     app.state.questions = questions  # the rest of the app reads them from here
 
-    ip = get_local_ip()
+    ips = get_local_ips()
     print()
     print("=" * 50)
     print("  Jeopardy Buzzer is starting")
     print(f"  Questions: {summary(questions)}")
     print(f"  On this laptop:   http://localhost:{PORT}")
-    print(f"  On other devices: http://{ip}:{PORT}")
+    if ips:
+        print(f"  On other devices: http://{ips[0]}:{PORT}")
+        for ip in ips[1:]:
+            print(f"     or maybe:      http://{ip}:{PORT}")
+        if len(ips) > 1:
+            print("  (This laptop is on several networks. If phones can't connect")
+            print("   to the first address, try the others.)")
+    else:
+        print("  WARNING: not connected to any network, so phones can't connect.")
     print("  Press Ctrl+C to stop.")
     print("=" * 50)
     print()

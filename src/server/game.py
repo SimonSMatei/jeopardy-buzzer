@@ -1,0 +1,366 @@
+"""The rules of the game, with no web code.
+
+The web server (step 4) calls these methods when a page sends an action, then sends
+state_for_board() / state_for_host() back out to the pages. Keeping the rules here
+means they can be tested with plain Python (see tests/test_game.py).
+
+Who buzzed first: the server handles one message at a time, and buzz() never pauses
+part-way through (no `await` inside), so two buzzes can never be judged at the same
+moment. Whichever arrives first gets in; the second sees "someone else was first".
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Callable
+
+from .questions import Clue, QuestionSet
+
+# Team N always gets color N. (name, hex color for the pages)
+TEAM_COLORS = [
+    ("Blue", "#1f6feb"),
+    ("Red", "#e5383b"),
+    ("Yellow", "#f7c948"),
+    ("Green", "#2fb344"),
+    ("Purple", "#8e44ad"),
+    ("Orange", "#f28c28"),
+]
+MIN_TEAMS = 4
+MAX_TEAMS = 6
+DEFAULT_TEAMS = 5
+MAX_NAME_LENGTH = 24
+
+
+class Phase(StrEnum):
+    """Where the game is. StrEnum values turn straight into JSON text, e.g. "board"."""
+    SETUP = "setup"          # choosing teams
+    BOARD = "board"          # showing the grid
+    CLUE = "clue"            # clue on screen, buzzing closed (host is reading)
+    OPEN = "open"            # buzzing open
+    ANSWERING = "answering"  # one team is in; the host judges Correct / Wrong
+    REVEALED = "revealed"    # "no one got it": answer on screen
+
+
+class BuzzResult(StrEnum):
+    """What happened to a buzz. Goes into the buzz log later."""
+    ACCEPTED = "accepted"
+    NOT_OPEN = "not_open"          # pressed while buzzing was closed
+    TOO_LATE = "too_late"          # another team was first
+    ALREADY_WRONG = "already_wrong"  # this team already answered this clue wrong
+    PENALTY = "penalty"            # still in the early-buzz penalty
+    NO_SUCH_TEAM = "no_such_team"
+
+
+class GameError(Exception):
+    """A host action that isn't possible right now (e.g. Correct when no one buzzed).
+    The message is shown to the host."""
+
+
+@dataclass
+class GameSettings:
+    answer_seconds: float = 10.0      # default answer timer; a clue's "seconds" overrides it
+    deduct_on_wrong: bool = True
+    early_penalty_seconds: float = 0.5  # 0 turns the early-buzz penalty off
+
+
+@dataclass
+class Team:
+    number: int  # 1-6
+    name: str
+    color_name: str
+    color: str
+    score: int = 0
+
+
+@dataclass
+class _State:
+    """Everything that changes during a game. Undo saves a full copy of this."""
+    phase: Phase = Phase.SETUP
+    teams: list[Team] = field(default_factory=list)
+    used: set[tuple[int, int]] = field(default_factory=set)  # (category, row) done
+    current: tuple[int, int] | None = None   # (category, row) on screen
+    buzzed_team: int | None = None           # who is answering
+    answer_started: float | None = None      # clock time they got in (for the timer)
+    wrong_teams: set[int] = field(default_factory=set)   # answered this clue wrong
+    early_teams: set[int] = field(default_factory=set)   # pressed while closed
+    penalized: set[int] = field(default_factory=set)     # early teams, this opening
+    opened_at: float | None = None           # clock time buzzing last opened
+
+
+class Game:
+    def __init__(
+        self,
+        questions: QuestionSet,
+        settings: GameSettings | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.questions = questions
+        self.settings = settings or GameSettings()
+        # The clock is passed in so tests can control time. time.monotonic never jumps
+        # (unlike the wall clock, which can change if Windows syncs the time).
+        self.clock = clock
+        self._s = _State()
+        self._undo_stack: list[_State] = []
+
+    # ------------------------------------------------------------------
+    # Setup
+    # ------------------------------------------------------------------
+
+    def setup(self, team_count: int, names: list[str] | None = None) -> None:
+        """Start a new game with 4-6 teams. Blank or missing names use the color name."""
+        if not MIN_TEAMS <= team_count <= MAX_TEAMS:
+            raise GameError(f"Choose between {MIN_TEAMS} and {MAX_TEAMS} teams.")
+        names = names or []
+        teams = []
+        for i in range(team_count):
+            color_name, color = TEAM_COLORS[i]
+            name = names[i].strip()[:MAX_NAME_LENGTH] if i < len(names) else ""
+            teams.append(Team(i + 1, name or color_name, color_name, color))
+        self._s = _State(phase=Phase.BOARD, teams=teams)
+        self._undo_stack.clear()
+
+    def reset(self) -> None:
+        """Back to the setup screen. Scores and used clues are wiped; can't be undone."""
+        self._s = _State(phase=Phase.SETUP, teams=self._s.teams)
+        for team in self._s.teams:
+            team.score = 0
+        self._undo_stack.clear()
+
+    # ------------------------------------------------------------------
+    # Playing a clue
+    # ------------------------------------------------------------------
+
+    def select_clue(self, category: int, row: int) -> None:
+        self._require(Phase.BOARD, "Go back to the board before picking another clue.")
+        if not (0 <= category < len(self.questions.categories)
+                and 0 <= row < len(self.questions.categories[category].clues)):
+            raise GameError("That clue doesn't exist.")
+        if (category, row) in self._s.used:
+            raise GameError("That clue has already been played.")
+        s = self._s
+        s.phase = Phase.CLUE
+        s.current = (category, row)
+        s.buzzed_team = None
+        s.answer_started = None
+        s.wrong_teams = set()
+        s.early_teams = set()
+        s.penalized = set()
+        s.opened_at = None
+
+    def open_buzzing(self) -> None:
+        self._require(Phase.CLUE, "Buzzing can only be opened while a clue is showing.")
+        if self._teams_left() == 0:
+            raise GameError("Every team has already answered this clue.")
+        self._open()
+
+    def buzz(self, team: int) -> BuzzResult:
+        """A team pressed its buzzer. Returns what happened (and never raises)."""
+        s = self._s
+        if not any(t.number == team for t in s.teams):
+            return BuzzResult.NO_SUCH_TEAM
+        if team in s.wrong_teams:
+            return BuzzResult.ALREADY_WRONG
+
+        if s.phase == Phase.OPEN:
+            in_penalty = (team in s.penalized
+                          and self.clock() < s.opened_at + self.settings.early_penalty_seconds)
+            if in_penalty:
+                return BuzzResult.PENALTY
+            # First valid buzz: this team is in. Everyone else is now TOO_LATE.
+            s.phase = Phase.ANSWERING
+            s.buzzed_team = team
+            s.answer_started = self.clock()
+            return BuzzResult.ACCEPTED
+
+        if s.phase == Phase.ANSWERING:
+            if team != s.buzzed_team:
+                # Buzzing is closed while someone answers. If they get it wrong, buzzing
+                # reopens, so this press still counts as early.
+                s.early_teams.add(team)
+            return BuzzResult.TOO_LATE
+
+        if s.phase == Phase.CLUE:
+            s.early_teams.add(team)  # pressed before the host opened buzzing
+        return BuzzResult.NOT_OPEN
+
+    def correct(self) -> None:
+        self._require(Phase.ANSWERING, "No team is answering right now.")
+        self._save_undo()
+        s = self._s
+        self._team(s.buzzed_team).score += self._current_clue().value
+        s.used.add(s.current)
+        self._back_to_board()
+
+    def wrong(self) -> None:
+        self._require(Phase.ANSWERING, "No team is answering right now.")
+        self._save_undo()
+        s = self._s
+        if self.settings.deduct_on_wrong:
+            self._team(s.buzzed_team).score -= self._current_clue().value
+        s.wrong_teams.add(s.buzzed_team)
+        s.buzzed_team = None
+        s.answer_started = None
+        if self._teams_left() > 0:
+            self._open()  # reopen for the teams that haven't tried yet
+        else:
+            s.phase = Phase.CLUE  # everyone tried; host presses "No one got it"
+
+    def reveal_answer(self) -> None:
+        """'No one got it': show the answer, close the clue without scoring."""
+        if self._s.phase not in (Phase.CLUE, Phase.OPEN, Phase.ANSWERING):
+            raise GameError("There's no clue to reveal.")
+        self._save_undo()
+        s = self._s
+        s.used.add(s.current)
+        s.phase = Phase.REVEALED
+        s.buzzed_team = None
+        s.answer_started = None
+
+    def back_to_board(self) -> None:
+        """Esc / "Back to board". From an untouched clue (picked by mistake), the clue
+        stays playable. Once a team has answered it wrong, it's used up."""
+        s = self._s
+        if s.phase == Phase.ANSWERING:
+            raise GameError("A team is answering: mark it Correct or Wrong first.")
+        if s.phase not in (Phase.CLUE, Phase.OPEN, Phase.REVEALED):
+            return  # already on the board (or in setup): nothing to do
+        if s.wrong_teams:
+            s.used.add(s.current)
+        self._back_to_board()
+
+    # ------------------------------------------------------------------
+    # Fixing mistakes
+    # ------------------------------------------------------------------
+
+    def adjust_score(self, team: int, amount: int) -> None:
+        if self._s.phase == Phase.SETUP:
+            raise GameError("The game hasn't started yet.")
+        self._team(team)  # raises if there's no such team
+        self._save_undo()
+        self._team(team).score += amount
+
+    def undo(self) -> None:
+        """Put the game back exactly as it was before the last scoring action
+        (Correct, Wrong, No one got it, or a manual score change)."""
+        if not self._undo_stack:
+            raise GameError("Nothing to undo.")
+        self._s = self._undo_stack.pop()
+        if self._s.phase == Phase.ANSWERING:
+            self._s.answer_started = self.clock()  # restart their answer timer
+        if self._s.phase == Phase.OPEN:
+            self._s.opened_at = self.clock()
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo_stack)
+
+    # ------------------------------------------------------------------
+    # What the pages get to see
+    # ------------------------------------------------------------------
+
+    def state_for_board(self) -> dict:
+        """For /board and the team phones: never contains the answer, except after
+        "No one got it" when it's meant to be shown."""
+        s = self._s
+        state = {
+            "title": self.questions.title,
+            "phase": s.phase,
+            "teams": [
+                {"number": t.number, "name": t.name, "color": t.color, "score": t.score}
+                for t in s.teams
+            ],
+            "values": [c.value for c in self.questions.categories[0].clues],
+            "categories": [
+                {"name": cat.name,
+                 "used": [(ci, r) in s.used for r in range(len(cat.clues))]}
+                for ci, cat in enumerate(self.questions.categories)
+            ],
+            "clue": None,
+            "buzzed_team": s.buzzed_team,
+            "wrong_teams": sorted(s.wrong_teams),
+            "answer_seconds": None,
+            "answer_seconds_left": None,
+        }
+        if s.current is not None and s.phase != Phase.BOARD:
+            ci, row = s.current
+            clue = self._current_clue()
+            state["clue"] = {
+                "category": self.questions.categories[ci].name,
+                "category_index": ci,
+                "row": row,
+                "value": clue.value,
+                "text": clue.clue,
+            }
+            if s.phase == Phase.REVEALED:
+                state["clue"]["answer"] = clue.answer
+        if s.phase == Phase.ANSWERING:
+            total = self._answer_seconds()
+            elapsed = self.clock() - s.answer_started
+            state["answer_seconds"] = total
+            state["answer_seconds_left"] = max(0.0, round(total - elapsed, 2))
+        return state
+
+    def state_for_host(self) -> dict:
+        """For /host and /remote: everything the board sees, plus the answer."""
+        state = self.state_for_board()
+        if state["clue"] is not None:
+            state["clue"]["answer"] = self._current_clue().answer
+        state["can_undo"] = self.can_undo
+        state["settings"] = {
+            "answer_seconds": self.settings.answer_seconds,
+            "deduct_on_wrong": self.settings.deduct_on_wrong,
+            "early_penalty_seconds": self.settings.early_penalty_seconds,
+        }
+        return state
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    @property
+    def phase(self) -> Phase:
+        return self._s.phase
+
+    def score(self, team: int) -> int:
+        return self._team(team).score
+
+    def _require(self, phase: Phase, message: str) -> None:
+        if self._s.phase != phase:
+            raise GameError(message)
+
+    def _team(self, number: int) -> Team:
+        for t in self._s.teams:
+            if t.number == number:
+                return t
+        raise GameError(f"There's no team {number}.")
+
+    def _current_clue(self) -> Clue:
+        ci, row = self._s.current
+        return self.questions.categories[ci].clues[row]
+
+    def _answer_seconds(self) -> float:
+        return self._current_clue().seconds or self.settings.answer_seconds
+
+    def _teams_left(self) -> int:
+        return sum(1 for t in self._s.teams if t.number not in self._s.wrong_teams)
+
+    def _open(self) -> None:
+        s = self._s
+        s.phase = Phase.OPEN
+        s.opened_at = self.clock()
+        s.penalized = s.early_teams  # pressed too early -> short wait this time
+        s.early_teams = set()
+
+    def _back_to_board(self) -> None:
+        s = self._s
+        s.phase = Phase.BOARD
+        s.current = None
+        s.buzzed_team = None
+        s.answer_started = None
+
+    def _save_undo(self) -> None:
+        # deepcopy = a full independent copy, so later changes don't touch the saved one.
+        self._undo_stack.append(copy.deepcopy(self._s))

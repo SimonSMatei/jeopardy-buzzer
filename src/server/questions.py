@@ -29,6 +29,7 @@ class Clue:
     value: int
     clue: str
     answer: str
+    seconds: float | None = None  # answer time for this clue; None = use the default
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,11 @@ def _is_text(value) -> bool:
 def _is_positive_int(value) -> bool:
     # bool is a kind of int in Python (True == 1), so rule it out explicitly.
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _is_positive_number(value) -> bool:
+    """Like _is_positive_int, but decimals such as 7.5 are fine too."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
 def validate(data) -> list[str]:
@@ -188,6 +194,8 @@ def _validate_category(i: int, category) -> tuple[list[str], str, list[int] | No
         for field in ("clue", "answer"):
             if not _is_text(clue.get(field)):
                 errors.append(f'{where}: "{field}" is missing or empty.')
+        if "seconds" in clue and not _is_positive_number(clue["seconds"]):  # optional
+            errors.append(f'{where}: "seconds" must be a number above 0 (e.g. 20).')
 
     if values and values != sorted(set(values)):
         errors.append(f"{label}: values {values} must go from lowest to highest, with no repeats.")
@@ -217,7 +225,12 @@ def _build(data: dict) -> QuestionSet:
         Category(
             name=c["name"].strip(),
             clues=tuple(
-                Clue(value=q["value"], clue=q["clue"].strip(), answer=q["answer"].strip())
+                Clue(
+                    value=q["value"],
+                    clue=q["clue"].strip(),
+                    answer=q["answer"].strip(),
+                    seconds=q.get("seconds"),
+                )
                 for q in c["clues"]
             ),
         )

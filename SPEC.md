@@ -90,8 +90,17 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 - The server is the only judge of who was first: the first valid buzz message it
   receives after buzzing opens wins. Use a lock so two near-simultaneous buzzes can't both win.
 - Every buzz after the first is ignored until the host acts (Correct / Wrong / close clue).
-- Early-buzz penalty: if a team presses while buzzing is closed, that team is locked out
-  for 0.5 s after buzzing opens (configurable; can be disabled).
+- Early-buzz penalty: if a team presses while buzzing is closed during a clue (while the
+  host reads it, or while another team is answering), that team is locked out for 0.5 s
+  the next time buzzing opens (configurable; 0 disables it). No points are taken off.
+  The penalty never carries over to the next clue.
+- Scores may go negative (as in real Jeopardy).
+- Undo puts the whole game back to just before the last scoring action (Correct, Wrong,
+  No one got it, manual adjust). Undoing a mistaken "Correct" returns to that clue with
+  the same team answering, so the host can press "Wrong" instead.
+- The answer timer is only a countdown: running out doesn't mark the answer wrong; the
+  host decides. When it hits zero, the board shows it and the host's `/remote` phone
+  turns red, so the host notices even when not looking at the TV.
 - A team that answered wrong can't buzz again on the same clue.
 - Log every buzz (team, server timestamp, accepted or ignored) to a file, so any
   dispute can be checked afterwards.
@@ -127,6 +136,9 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 - Loaded automatically at startup. Validate it and print clear errors (missing values,
   wrong count, etc.).
 - `final` is optional.
+- Each clue may have an optional `"seconds"` field to give more answer time for that
+  clue, e.g. `{ "value": 500, "clue": "...", "answer": "...", "seconds": 20 }`.
+  Without it, the default from `config.json` is used.
 - Point values are free to choose (e.g. 200-1000), but every category must use the same
   values so the grid rows line up. Errors name the categories that differ from the majority.
 - Upload from the browser (for less technical hosts): the server always starts, even with
@@ -137,7 +149,7 @@ A phone page the host holds while reading clues, so they don't have to stand at 
   (Until this is built, `run.py` stops with a clear message if the file is missing.)
 - The real `questions.json` is kept out of git so players can't look up the answers.
 - The validation code lives in its own module so a separate question-builder script
-  (planned by Simon) can reuse it to check the files it produces.
+  can reuse it to check the files it produces.
 
 ## Config (`config.json`)
 

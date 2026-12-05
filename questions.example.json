@@ -18,7 +18,7 @@
         { "value": 200, "clue": "The reindeer with a very shiny nose", "answer": "Rudolph" },
         { "value": 300, "clue": "In \"The Twelve Days of Christmas\", the number of geese a-laying", "answer": "Six" },
         { "value": 400, "clue": "\"Silent Night\" was first written in this language", "answer": "German" },
-        { "value": 500, "clue": "The carol with the line \"The cattle are lowing, the baby awakes\"", "answer": "Away in a Manger" }
+        { "value": 500, "clue": "The carol with the line \"The cattle are lowing, the baby awakes\"", "answer": "Away in a Manger", "seconds": 20 }
       ]
     },
     {
