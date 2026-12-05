@@ -3,6 +3,10 @@
 __pycache__/
 *.pyc
 
+# The real clues: kept off GitHub so players can't look up the answers.
+# questions.example.json (sample clues) is committed instead.
+questions.json
+
 # Runtime files written while a game is running
 state.json
 logs/

@@ -1,0 +1,60 @@
+{
+  "title": "Christmas Jeopardy (sample)",
+  "categories": [
+    {
+      "name": "Birth of Jesus",
+      "clues": [
+        { "value": 100, "clue": "The town where Jesus was born", "answer": "Bethlehem" },
+        { "value": 200, "clue": "The angel who told Mary she would have a son", "answer": "Gabriel" },
+        { "value": 300, "clue": "Mary's husband, a carpenter", "answer": "Joseph" },
+        { "value": 400, "clue": "The Roman emperor who ordered the census", "answer": "Caesar Augustus" },
+        { "value": 500, "clue": "The king who tried to kill the baby Jesus", "answer": "Herod" }
+      ]
+    },
+    {
+      "name": "Christmas Songs",
+      "clues": [
+        { "value": 100, "clue": "\"___! The Herald Angels Sing\"", "answer": "Hark" },
+        { "value": 200, "clue": "The reindeer with a very shiny nose", "answer": "Rudolph" },
+        { "value": 300, "clue": "In \"The Twelve Days of Christmas\", the number of geese a-laying", "answer": "Six" },
+        { "value": 400, "clue": "\"Silent Night\" was first written in this language", "answer": "German" },
+        { "value": 500, "clue": "The carol with the line \"The cattle are lowing, the baby awakes\"", "answer": "Away in a Manger" }
+      ]
+    },
+    {
+      "name": "Old Testament",
+      "clues": [
+        { "value": 100, "clue": "He built an ark", "answer": "Noah" },
+        { "value": 200, "clue": "He defeated Goliath with a sling", "answer": "David" },
+        { "value": 300, "clue": "He was thrown into the lions' den", "answer": "Daniel" },
+        { "value": 400, "clue": "He was swallowed by a great fish", "answer": "Jonah" },
+        { "value": 500, "clue": "The number of plagues sent on Egypt", "answer": "Ten" }
+      ]
+    },
+    {
+      "name": "Christmas Traditions",
+      "clues": [
+        { "value": 100, "clue": "The color of Santa's suit", "answer": "Red" },
+        { "value": 200, "clue": "The plant people kiss under", "answer": "Mistletoe" },
+        { "value": 300, "clue": "A striped candy shaped like a shepherd's staff", "answer": "Candy cane" },
+        { "value": 400, "clue": "The name of December 26 in the UK and Canada", "answer": "Boxing Day" },
+        { "value": 500, "clue": "The country that gives London the Trafalgar Square Christmas tree each year", "answer": "Norway" }
+      ]
+    },
+    {
+      "name": "New Testament",
+      "clues": [
+        { "value": 100, "clue": "The number of disciples Jesus chose", "answer": "Twelve" },
+        { "value": 200, "clue": "At his first miracle, Jesus turned water into this", "answer": "Wine" },
+        { "value": 300, "clue": "The short tax collector who climbed a tree to see Jesus", "answer": "Zacchaeus" },
+        { "value": 400, "clue": "The book that comes right after the four Gospels", "answer": "Acts" },
+        { "value": 500, "clue": "The apostle Paul's name before his conversion", "answer": "Saul" }
+      ]
+    }
+  ],
+  "final": {
+    "category": "The Wise Men",
+    "clue": "The three gifts the wise men brought",
+    "answer": "Gold, frankincense and myrrh"
+  }
+}
