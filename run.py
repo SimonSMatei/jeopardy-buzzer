@@ -10,6 +10,8 @@ from pathlib import Path
 
 import uvicorn
 
+from src.server.game import Game
+from src.server.hub import Hub, make_pin
 from src.server.main import app
 from src.server.network import get_local_ips
 from src.server.questions import QuestionsError, load_questions, summary
@@ -31,6 +33,8 @@ def main() -> None:
             print("Fix the file and run again.")
         sys.exit(1)
     app.state.questions = questions  # the rest of the app reads them from here
+    pin = make_pin()  # TODO (milestone 3): let config.json set a fixed PIN
+    app.state.hub = Hub(Game(questions), pin)
 
     ips = get_local_ips()
     print()
@@ -47,6 +51,7 @@ def main() -> None:
             print("   to the first address, try the others.)")
     else:
         print("  WARNING: not connected to any network, so phones can't connect.")
+    print(f"  Host PIN: {pin}")
     print("  Press Ctrl+C to stop.")
     print("=" * 50)
     print()

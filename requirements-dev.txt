@@ -1,3 +1,4 @@
 # Only needed while developing (running tests), not on game night.
 -r requirements.txt
 pytest==9.2.0
+httpx2==2.18.0  # needed by FastAPI's TestClient

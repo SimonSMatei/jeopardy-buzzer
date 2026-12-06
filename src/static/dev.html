@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dev - Jeopardy Buzzer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1rem; background: #f4f4f4; }
+    fieldset { margin-bottom: .75rem; background: #fff; }
+    button { margin: .15rem; padding: .4rem .7rem; }
+    input[type=number] { width: 4rem; }
+    #status { font-weight: bold; }
+    .ok { color: green; } .bad { color: crimson; }
+    pre { background: #fff; border: 1px solid #ccc; padding: .5rem; max-height: 22rem;
+          overflow: auto; font-size: .8rem; }
+    #log div { border-bottom: 1px solid #eee; font-family: monospace; font-size: .8rem; }
+  </style>
+</head>
+<body>
+  <h1>Dev / test page</h1>
+
+  <fieldset>
+    <legend>1. Connect as</legend>
+    <select id="role">
+      <option value="board">board</option>
+      <option value="team">team</option>
+      <option value="host">host</option>
+    </select>
+    Team <input id="team" type="number" min="1" max="6" value="1">
+    PIN <input id="pin" size="6" placeholder="host only">
+    <button id="connect">Connect</button>
+    <span id="status" class="bad">not connected</span>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Host actions</legend>
+    Teams <input id="team_count" type="number" min="4" max="6" value="5">
+    <button data-send='setup'>setup</button>
+    &nbsp; Category <input id="category" type="number" min="0" value="0">
+    Row <input id="row" type="number" min="0" value="0">
+    <button data-send='select_clue'>select_clue</button><br>
+    <button data-send='open_buzzing'>open_buzzing</button>
+    <button data-send='correct'>correct</button>
+    <button data-send='wrong'>wrong</button>
+    <button data-send='reveal_answer'>reveal_answer</button>
+    <button data-send='back_to_board'>back_to_board</button>
+    <button data-send='undo'>undo</button>
+    <button data-send='reset'>reset</button><br>
+    Team <input id="adj_team" type="number" min="1" max="6" value="1">
+    Amount <input id="amount" type="number" value="100">
+    <button data-send='adjust_score'>adjust_score</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. Buzz</legend>
+    <button id="buzz">buzz</button>
+    (team pages buzz for their own team; on board/host pages, keys 1-6 buzz for that team)
+  </fieldset>
+
+  <h2>State</h2>
+  <pre id="state">(none yet)</pre>
+  <h2>Messages (newest first)</h2>
+  <div id="log"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let ws = null;
+
+  function log(direction, msg) {
+    const line = document.createElement("div");
+    line.textContent = `${new Date().toLocaleTimeString()} ${direction} ${JSON.stringify(msg)}`;
+    $("log").prepend(line);
+  }
+
+  function send(msg) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return alert("Not connected");
+    log("->", msg);
+    ws.send(JSON.stringify(msg));
+  }
+
+  $("connect").onclick = () => {
+    if (ws) ws.close();
+    // ws:// is the WebSocket version of http://; location.host = this server's address
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => {
+      const hello = { type: "hello", role: $("role").value };
+      if (hello.role === "team") hello.team = Number($("team").value);
+      if (hello.role === "host") hello.pin = $("pin").value;
+      send(hello);
+      $("status").textContent = "connected";
+      $("status").className = "ok";
+    };
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type === "state") {
+        $("state").textContent = JSON.stringify(msg.state, null, 2);
+      } else {
+        log("<-", msg);
+      }
+    };
+    ws.onclose = (event) => {
+      $("status").textContent = `disconnected (code ${event.code})`;
+      $("status").className = "bad";
+    };
+  };
+
+  // Host action buttons: the button's data-send is the message type.
+  const num = (id) => Number($(id).value);
+  const extras = {
+    setup: () => ({ team_count: num("team_count") }),
+    select_clue: () => ({ category: num("category"), row: num("row") }),
+    adjust_score: () => ({ team: num("adj_team"), amount: num("amount") }),
+  };
+  document.querySelectorAll("[data-send]").forEach((button) => {
+    const type = button.dataset.send;
+    button.onclick = () => send({ type, ...(extras[type] ? extras[type]() : {}) });
+  });
+
+  $("buzz").onclick = () => send({ type: "buzz", team: num("team") });
+
+  // Keyboard buzzers: keys 1-6 (ignored while typing in a box).
+  document.addEventListener("keydown", (event) => {
+    if (event.target.tagName === "INPUT") return;
+    if (event.key >= "1" && event.key <= "6") send({ type: "buzz", team: Number(event.key) });
+  });
+</script>
+</body>
+</html>
