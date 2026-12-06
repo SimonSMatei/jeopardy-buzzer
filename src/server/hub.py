@@ -79,10 +79,13 @@ class HelloError(Exception):
 
 
 class Hub:
-    def __init__(self, game: Game, pin: str, theme: str = "classic"):
+    def __init__(self, game: Game, pin: str, theme: str = "classic",
+                 remote_mode: str = "tap"):
         self.game = game
         self.pin = pin
-        self.theme = theme  # sent to every page in its welcome message
+        # Sent to every page in its welcome message:
+        self.theme = theme
+        self.remote_mode = remote_mode  # phone remote: "tap" or "hold" to open buzzers
         self.clients: set[Client] = set()
 
     # ------------------------------------------------------------------
@@ -103,7 +106,7 @@ class Hub:
         self.clients.add(client)
         try:
             await ws.send_json({"type": "welcome", "role": client.role, "team": client.team,
-                                "theme": self.theme})
+                                "theme": self.theme, "remote_mode": self.remote_mode})
             await self._send_state(client, *self._states())
             while True:
                 msg = await self._receive(ws)

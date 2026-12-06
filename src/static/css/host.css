@@ -8,6 +8,8 @@ p { margin: .6rem 0; }
 .error { color: #ff8a8a; min-height: 1.2em; }
 
 .screen { display: none; min-height: 100vh; }
+/* After a wrong PIN we're "disconnected" on purpose: don't show "Reconnecting…". */
+body:has(#pin-screen.active) .offline-badge { display: none; }
 .screen.active { display: flex; }
 
 /* ---- Buttons ------------------------------------------------------------ */

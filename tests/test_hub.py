@@ -57,7 +57,7 @@ def test_board_connects_and_gets_state(client):
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "role": "board"})
         assert ws.receive_json() == {"type": "welcome", "role": "board", "team": None,
-                                     "theme": "classic"}
+                                     "theme": "classic", "remote_mode": "tap"}
         state = ws.receive_json()
         assert state["type"] == "state"
         assert state["state"]["phase"] == "setup"

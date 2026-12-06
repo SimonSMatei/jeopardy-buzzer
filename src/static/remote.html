@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- user-scalable=no: no accidental zooming when tapping buttons quickly -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#050b3a">
+  <title>Remote - Jeopardy Buzzer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/remote.css">
+</head>
+<body>
+  <div class="offline-badge">Reconnecting…</div>
+
+  <!-- PIN --------------------------------------------------------------------- -->
+  <section id="v-pin" class="view">
+    <form id="pin-form" class="card">
+      <h1>Host remote</h1>
+      <p>Enter the host PIN shown in the server window.</p>
+      <input id="pin-input" inputmode="numeric" autocomplete="off" maxlength="12" required>
+      <button type="submit" class="primary">Enter</button>
+      <p id="pin-error" class="error"></p>
+    </form>
+  </section>
+
+  <!-- Before the game starts -------------------------------------------------- -->
+  <section id="v-setup" class="view">
+    <div class="card">
+      <h1>Almost ready</h1>
+      <p>Set up the teams on the laptop (the host page), then press Start game.</p>
+      <p class="dim">This screen changes by itself when the game starts.</p>
+    </div>
+  </section>
+
+  <!-- Picking a clue (also shows the last answer) ------------------------------ -->
+  <section id="v-pick" class="view">
+    <header class="bar">
+      <span id="pick-title" class="dim"></span>
+      <button class="undo-btn small">Undo</button>
+    </header>
+    <div id="last-result" class="card result">
+      <div class="label">Answer</div>
+      <div id="last-answer"></div>
+      <div id="last-winner"></div>
+      <button data-action="back_to_board" class="small">Back to board on the TV</button>
+    </div>
+    <p class="hint">Tap a clue to show it on the TV</p>
+    <div id="grid"></div>
+  </section>
+
+  <!-- Playing a clue ----------------------------------------------------------- -->
+  <section id="v-clue" class="view">
+    <header class="bar">
+      <span id="c-meta" class="dim"></span>
+      <button class="undo-btn small">Undo</button>
+    </header>
+    <div class="card clue-card">
+      <div id="c-text"></div>
+      <div class="label">Answer</div>
+      <div id="c-answer"></div>
+    </div>
+
+    <div class="actions">
+      <!-- Only the part for the current moment is shown (see remote.js: data-show). -->
+      <button id="open-btn" class="huge primary" data-show="ready"></button>
+
+      <div class="huge-msg waiting" data-show="open">
+        Buzzers are OPEN<br><small>waiting for a team…</small>
+      </div>
+
+      <div class="huge-msg" data-show="all-wrong">
+        Every team has answered<br><small>reveal the answer</small>
+      </div>
+
+      <div id="answering" data-show="answering">
+        <div id="team-banner">
+          <span id="team-name"></span>
+          <span id="team-timer"></span>
+        </div>
+        <div class="judge">
+          <button data-action="wrong" class="bad">✗ Wrong</button>
+          <button data-action="correct" class="good">✓ Correct</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="secondary" data-show="ready open all-wrong">
+      <button data-action="back_to_board">Back to board</button>
+      <button data-action="reveal_answer">Reveal answer</button>
+    </div>
+  </section>
+
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="/static/js/remote.js"></script>
+</body>
+</html>

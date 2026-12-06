@@ -2,71 +2,37 @@
 // to the server, and the page redraws from the state the server sends back. The server
 // also checks the PIN and refuses actions that don't fit the moment.
 
-import { Connection } from "./connection.js";
+import { HostLink } from "./host-link.js";
 import { applyTheme } from "./theme.js";
 
 const $ = (id) => document.getElementById(id);
-const PIN_KEY = "jeopardyHostPin"; // where the browser remembers the PIN
 
-let conn = null;   // created once we have a PIN
 let state = null;  // the latest state from the server
 
 // ---------------------------------------------------------------------------
-// PIN
+// Connecting with the PIN (shared with the phone remote: see host-link.js)
 // ---------------------------------------------------------------------------
 
-function start() {
-  // /host?pin=1234 logs straight in (e.g. from a QR code). The PIN is then removed from
-  // the address bar so it doesn't sit in the browser history.
-  const params = new URLSearchParams(location.search);
-  if (params.has("pin")) {
-    localStorage.setItem(PIN_KEY, params.get("pin"));
-    params.delete("pin");
-    const rest = params.toString();
-    history.replaceState(null, "", location.pathname + (rest ? `?${rest}` : ""));
-  }
-
-  if (localStorage.getItem(PIN_KEY)) {
-    connect();
-  } else {
+const link = new HostLink({
+  onWelcome: (msg) => applyTheme(msg.theme, { snow: false }),
+  onState: render,
+  onError: showToast,
+  onNeedPin: (problem) => {
+    $("pin-input").value = "";
+    $("pin-error").textContent = problem;
     showScreen("pin-screen");
     $("pin-input").focus();
-  }
-}
+  },
+});
 
 $("pin-form").addEventListener("submit", (event) => {
   event.preventDefault(); // stop the browser reloading the page
-  localStorage.setItem(PIN_KEY, $("pin-input").value.trim());
   $("pin-error").textContent = "";
-  connect();
+  link.login($("pin-input").value);
 });
 
-function connect() {
-  if (conn) {
-    conn.open(); // try again with the new PIN
-    return;
-  }
-  conn = new Connection(
-    () => ({ type: "hello", role: "host", pin: localStorage.getItem(PIN_KEY) }),
-    {
-      onWelcome: (msg) => applyTheme(msg.theme, { snow: false }),
-      onState: render,
-      onMessage: (msg) => {
-        if (msg.type === "error") showToast(msg.message);
-      },
-      onWrongPin: () => {
-        localStorage.removeItem(PIN_KEY);
-        $("pin-input").value = "";
-        $("pin-error").textContent = "That PIN isn't right. Check the server window.";
-        showScreen("pin-screen");
-        $("pin-input").focus();
-      },
-    },
-  );
-}
-
 function send(msg) {
-  if (!conn || !conn.send(msg)) showToast("Not connected to the server.");
+  link.send(msg);
 }
 
 // ---------------------------------------------------------------------------
@@ -385,4 +351,4 @@ function showToast(message) {
   toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500);
 }
 
-start();
+link.start();

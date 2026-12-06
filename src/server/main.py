@@ -60,6 +60,12 @@ def host():
     return FileResponse(STATIC_DIR / "host.html")
 
 
+@app.get("/remote")
+def remote():
+    """The host's phone remote (asks for the PIN)."""
+    return FileResponse(STATIC_DIR / "remote.html")
+
+
 @app.get("/dev")
 def dev():
     """Bare-bones test page: every action as a button, plus the raw state."""

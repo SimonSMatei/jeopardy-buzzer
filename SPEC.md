@@ -84,7 +84,12 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 It runs the whole game: the laptop is only needed for setup and as a backup.
 - A phone-sized clue picker (grid) for choosing clues, so the host never has to walk
   back to the laptop.
-- One big "OPEN BUZZERS" button that controls when teams can buzz. Two modes, chosen in config.json:
+- The screen shows one thing at a time: the clue picker (with the last answer and who
+  got it) between clues; the clue, answer and big button while a clue is up; "waiting
+  for a team" while buzzers are open; the team, countdown and big Correct / Wrong
+  buttons while a team answers. Undo sits in a corner and asks before undoing.
+- One big "OPEN BUZZERS" button that controls when teams can buzz. Two modes, chosen in
+  config.json (add `?mode=hold` or `?mode=tap` to the address to try one):
   - **Tap mode (default):** tap once after finishing the clue to open buzzing.
   - **Hold mode:** hold the button while reading; buzzing opens on release.
     Buzzing must only open on a real release (`touchend`), never on `touchcancel`
