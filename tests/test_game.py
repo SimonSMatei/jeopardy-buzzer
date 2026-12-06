@@ -130,13 +130,41 @@ def test_unknown_team_is_ignored(game):
 # Correct / Wrong
 # ----------------------------------------------------------------------------
 
-def test_correct_adds_points_and_closes_clue(game):
+def test_correct_adds_points_and_shows_the_answer(game):
     open_clue(game, 0, 2)  # 300
     game.buzz(1)
     game.correct()
     assert game.score(1) == 300
+    assert game.phase == Phase.REVEALED
+    state = game.state_for_board()
+    assert state["clue"]["answer"] == "SECRET-ANSWER-0-300"
+    assert state["result"] == {"team": 1, "points": 300}
+    assert state["categories"][0]["used"][2] is True
+    game.back_to_board()
     assert game.phase == Phase.BOARD
-    assert game.state_for_board()["categories"][0]["used"][2] is True
+    assert game.state_for_board()["result"] is None
+
+
+def test_next_clue_can_be_picked_straight_from_a_revealed_answer(game):
+    open_clue(game, 0, 0)
+    game.buzz(1)
+    game.correct()
+    game.select_clue(1, 0)  # no need to press Esc first
+    assert game.phase == Phase.CLUE
+    assert game.state_for_board()["result"] is None
+
+
+def test_cannot_pick_another_clue_in_the_middle_of_one(game):
+    open_clue(game, 0, 0)
+    with pytest.raises(GameError):
+        game.select_clue(1, 0)
+
+
+def test_cannot_reveal_while_a_team_is_answering(game):
+    open_clue(game)
+    game.buzz(1)
+    with pytest.raises(GameError):
+        game.reveal_answer()
 
 
 def test_used_clue_cannot_be_picked_again(game):
@@ -303,6 +331,38 @@ def test_undo_with_nothing_to_undo_is_an_error(game):
         game.undo()
 
 
+def test_undo_button_says_what_it_will_undo(game):
+    assert game.undo_label is None
+    open_clue(game, 0, 2)
+    game.buzz(1)
+    game.wrong()
+    assert game.undo_label == "Wrong: Blue -300"
+    game.buzz(2)
+    game.correct()
+    assert game.undo_label == "Correct: Red +300"
+    game.adjust_score(3, -50)
+    assert game.undo_label == "Score fix: Yellow -50"
+    game.undo()
+    assert game.undo_label == "Correct: Red +300"
+    assert game.state_for_host()["undo_label"] == "Correct: Red +300"
+
+
+def test_undo_label_for_reveal_and_wrong_without_deduction(clock):
+    g = Game(make_questions(), GameSettings(deduct_on_wrong=False), clock=clock)
+    g.setup(5)
+    open_clue(g)
+    g.buzz(1)
+    g.wrong()
+    assert g.undo_label == "Wrong: Blue"
+    g.reveal_answer()
+    assert g.undo_label == "Reveal answer"
+
+
+def test_adjusting_by_zero_is_an_error(game):
+    with pytest.raises(GameError):
+        game.adjust_score(1, 0)
+
+
 def test_manual_adjust_and_undo(game):
     game.adjust_score(3, 50)
     game.adjust_score(3, -500)
@@ -320,6 +380,8 @@ def test_board_never_sees_the_answer_before_reveal(game):
     assert "SECRET-ANSWER" not in json.dumps(game.state_for_board())
     game.open_buzzing()
     game.buzz(1)
+    assert "SECRET-ANSWER" not in json.dumps(game.state_for_board())
+    game.wrong()  # buzzing reopens for the others: the answer must stay hidden
     assert "SECRET-ANSWER" not in json.dumps(game.state_for_board())
 
 

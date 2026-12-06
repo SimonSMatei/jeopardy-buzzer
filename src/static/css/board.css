@@ -133,6 +133,23 @@ body {
 }
 #view-clue.revealed #clue-answer { display: block; }
 
+/* After Correct: "SHEPHERDS +300" in the team's color, under the answer. */
+#result-banner {
+  display: none;
+  align-self: center;
+  margin-top: 1.5vh;
+  padding: .6vh 3vw;
+  border-radius: 999px;
+  border: .35vw solid #fff;
+  background: var(--team-color, #888);
+  font-family: var(--font-display);
+  font-size: 3.4vw;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 .5vw #000, .2vw .2vw 0 #000;
+}
+#view-clue.revealed.has-result #result-banner { display: block; }
+
 /* Buzzers open: glowing border + label, so players know NOW is the time. */
 #open-label {
   display: none;

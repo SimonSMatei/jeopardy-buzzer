@@ -61,25 +61,37 @@ buzzed first, and only the host can change scores.
 - Pick a clue from the grid. The host sees the clue AND the answer; the board shows only the clue.
 - "Open buzzing" button. Buzzing is closed until the host presses it (after reading the clue aloud).
 - When a team buzzes: shows which team, with "Correct" and "Wrong" buttons.
-  - Correct: add the clue value to that team, close the clue, return to the grid.
+  - Correct: add the clue value to that team, close the clue, and show the answer on
+    the board with "TEAM NAME +value" in the team's color.
   - Wrong: subtract the value (configurable on/off, default ON), lock that team out
-    for this clue, and reopen buzzing for the remaining teams.
-- "No one got it / reveal answer" button: shows the answer on the board, closes the clue.
-- "Undo last scoring action" button (multi-level undo).
-- Manual score adjust (+/-) for each team, for fixing mistakes.
+    for this clue, and reopen buzzing for the remaining teams. The answer stays hidden.
+- "Reveal answer" button (key R), when no team is answering: shows the answer on the
+  board and closes the clue without scoring. So the room always sees the answer before
+  the game moves on.
+- After an answer is shown, the host picks the next clue straight from the grid, or
+  presses Esc to go back to the board.
+- "Undo" button (multi-level), labelled with what it will undo, e.g.
+  "Undo: Correct: Shepherds +300".
+- Manual score fixes: a "Fix scores by" amount (default 100) and -/+ buttons per team.
+- `/host?pin=1234` logs straight in (for a QR code later); the PIN is then removed from
+  the address bar.
 - Connection panel: each team's status (connected / disconnected) and ping in ms,
   updated every few seconds. Highlight pings over 100 ms in yellow and over 250 ms in red.
 - "Reset game" with a confirmation step.
 
 ### 3. `/remote` - host's phone remote
 A phone page the host holds while reading clues, so they don't have to stand at the laptop.
+It runs the whole game: the laptop is only needed for setup and as a backup.
+- A phone-sized clue picker (grid) for choosing clues, so the host never has to walk
+  back to the laptop.
 - One big "OPEN BUZZERS" button that controls when teams can buzz. Two modes, chosen in config.json:
   - **Tap mode (default):** tap once after finishing the clue to open buzzing.
   - **Hold mode:** hold the button while reading; buzzing opens on release.
     Buzzing must only open on a real release (`touchend`), never on `touchcancel`
     or if the phone loses connection mid-hold. If the remote disconnects, buzzing stays closed.
-- Below the big button: "Correct", "Wrong", "Undo" and "No one got it" buttons, plus the
-  current clue and its answer (only the host sees the answer).
+- Below the big button: "Correct", "Wrong", "Undo" and "Reveal answer" buttons, plus the
+  current clue and its answer, shown the whole time a clue is up so the host can judge
+  answers (only the host sees the answer).
 - Shows which team buzzed in, with their color, so the host can call on them.
 - Same reconnect and connected/disconnected indicator as the team buzzers.
 - Vibrates when a team buzzes in (Android only; iPhones can't vibrate from a web page,
@@ -113,7 +125,7 @@ A phone page the host holds while reading clues, so they don't have to stand at 
   The penalty never carries over to the next clue.
 - Scores may go negative (as in real Jeopardy).
 - Undo puts the whole game back to just before the last scoring action (Correct, Wrong,
-  No one got it, manual adjust). Undoing a mistaken "Correct" returns to that clue with
+  Reveal answer, manual adjust). Undoing a mistaken "Correct" returns to that clue with
   the same team answering, so the host can press "Wrong" instead.
 - The answer timer is only a countdown: running out doesn't mark the answer wrong; the
   host decides. When it hits zero, the board shows it and the host's `/remote` phone
@@ -130,7 +142,7 @@ A phone page the host holds while reading clues, so they don't have to stand at 
 - This allows testing without phones, and lets USB/Arduino keyboard buzzers be
   plugged in later as a backup with no code changes.
 - Host keyboard shortcuts on `/host`: Space = open buzzing, C = correct, W = wrong,
-  U = undo, Esc = back to the grid.
+  R = reveal answer, U = undo, Esc = back to the grid.
 
 ## Questions file (`questions.json`)
 
@@ -215,9 +227,22 @@ A phone page the host holds while reading clues, so they don't have to stand at 
    3. Game logic in plain Python, with tests
    4. WebSocket hub
    5. `/board` page
-   6. `/host` page: setup screen, questions upload, host PIN, scoring, keyboard shortcuts
-   7. End-to-end keyboard test game, then commit
-2. `/buzz` phone pages and the `/remote` host phone over WebSockets: lockout rules,
-   tap/hold modes, connection status, reconnect, ping display.
+   6. `/host` page (laptop): setup screen, host PIN, scoring, keyboard shortcuts
+   7. `/remote` page (host's phone), moved up from milestone 2 because it matters most
+      for the venue test on December 12
+   8. Questions upload on the `/host` setup screen (was "6b")
+   9. End-to-end test game, then commit
+2. `/buzz` team phone pages: lockout rules, connection status, reconnect, ping display,
+   newest device takes over a team.
 3. Sound effects, timer, QR codes, saving and restoring state, the buzz log.
 4. Polish and a full test game with 5 real phones. Optional: Daily Double / Final Jeopardy.
+5. Easy setup for non-coders (after the event deadline is safe):
+   - Move all dependencies into `pyproject.toml` (with a "dev" group for test tools),
+     replacing the requirements files.
+   - A double-click `start.bat` that uses uv: if uv is missing it downloads it (no admin
+     rights needed), then `uv run run.py` downloads Python if needed, creates the virtual
+     environment, installs the dependencies and starts the server. Later runs start in
+     seconds and work offline.
+   - It opens the host page in the browser and keeps the window open with the PIN shown.
+   - Short instructions: run it once at home with internet; click "More info, Run anyway"
+     if Windows warns about the file; tick "Private networks" when the firewall asks.

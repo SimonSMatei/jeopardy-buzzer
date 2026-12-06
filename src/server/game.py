@@ -91,6 +91,7 @@ class _State:
     early_teams: set[int] = field(default_factory=set)   # pressed while closed
     penalized: set[int] = field(default_factory=set)     # early teams, this opening
     opened_at: float | None = None           # clock time buzzing last opened
+    result: dict | None = None               # after Correct: {"team": 2, "points": 300}
 
 
 class Game:
@@ -106,7 +107,8 @@ class Game:
         # (unlike the wall clock, which can change if Windows syncs the time).
         self.clock = clock
         self._s = _State()
-        self._undo_stack: list[_State] = []
+        # Each entry: (what it undoes, e.g. "Correct: Shepherds +300", the saved state)
+        self._undo_stack: list[tuple[str, _State]] = []
 
     # ------------------------------------------------------------------
     # Setup
@@ -137,7 +139,10 @@ class Game:
     # ------------------------------------------------------------------
 
     def select_clue(self, category: int, row: int) -> None:
-        self._require(Phase.BOARD, "Go back to the board before picking another clue.")
+        """Show a clue. Works from the board, or straight from a revealed answer (which
+        is then closed), so the host can pick the next clue without pressing Esc."""
+        if self._s.phase not in (Phase.BOARD, Phase.REVEALED):
+            raise GameError("Finish this clue before picking another one.")
         if not (0 <= category < len(self.questions.categories)
                 and 0 <= row < len(self.questions.categories[category].clues)):
             raise GameError("That clue doesn't exist.")
@@ -152,6 +157,7 @@ class Game:
         s.early_teams = set()
         s.penalized = set()
         s.opened_at = None
+        s.result = None
 
     def open_buzzing(self) -> None:
         self._require(Phase.CLUE, "Buzzing can only be opened while a clue is showing.")
@@ -190,37 +196,50 @@ class Game:
         return BuzzResult.NOT_OPEN
 
     def correct(self) -> None:
+        """Award the points and show the answer (with who got it) on the board.
+        The host then picks the next clue or goes back to the board."""
         self._require(Phase.ANSWERING, "No team is answering right now.")
-        self._save_undo()
         s = self._s
-        self._team(s.buzzed_team).score += self._current_clue().value
+        team = self._team(s.buzzed_team)
+        value = self._current_clue().value
+        self._save_undo(f"Correct: {team.name} +{value}")
+        team.score += value
         s.used.add(s.current)
-        self._back_to_board()
+        s.result = {"team": team.number, "points": value}
+        s.phase = Phase.REVEALED
+        s.buzzed_team = None
+        s.answer_started = None
 
     def wrong(self) -> None:
+        """Take the points off (if that setting is on), lock the team out of this clue
+        and reopen buzzing for the others. The answer stays hidden."""
         self._require(Phase.ANSWERING, "No team is answering right now.")
-        self._save_undo()
         s = self._s
+        team = self._team(s.buzzed_team)
+        value = self._current_clue().value
         if self.settings.deduct_on_wrong:
-            self._team(s.buzzed_team).score -= self._current_clue().value
-        s.wrong_teams.add(s.buzzed_team)
+            self._save_undo(f"Wrong: {team.name} -{value}")
+            team.score -= value
+        else:
+            self._save_undo(f"Wrong: {team.name}")
+        s.wrong_teams.add(team.number)
         s.buzzed_team = None
         s.answer_started = None
         if self._teams_left() > 0:
             self._open()  # reopen for the teams that haven't tried yet
         else:
-            s.phase = Phase.CLUE  # everyone tried; host presses "No one got it"
+            s.phase = Phase.CLUE  # everyone tried; host presses "Reveal answer"
 
     def reveal_answer(self) -> None:
-        """'No one got it': show the answer, close the clue without scoring."""
-        if self._s.phase not in (Phase.CLUE, Phase.OPEN, Phase.ANSWERING):
-            raise GameError("There's no clue to reveal.")
-        self._save_undo()
+        """No one got it: show the answer and close the clue without scoring."""
         s = self._s
+        if s.phase == Phase.ANSWERING:
+            raise GameError("A team is answering: mark it Correct or Wrong first.")
+        if s.phase not in (Phase.CLUE, Phase.OPEN):
+            raise GameError("There's no clue to reveal.")
+        self._save_undo("Reveal answer")
         s.used.add(s.current)
         s.phase = Phase.REVEALED
-        s.buzzed_team = None
-        s.answer_started = None
 
     def back_to_board(self) -> None:
         """Esc / "Back to board". From an untouched clue (picked by mistake), the clue
@@ -241,16 +260,18 @@ class Game:
     def adjust_score(self, team: int, amount: int) -> None:
         if self._s.phase == Phase.SETUP:
             raise GameError("The game hasn't started yet.")
-        self._team(team)  # raises if there's no such team
-        self._save_undo()
-        self._team(team).score += amount
+        if amount == 0:
+            raise GameError("Enter an amount other than 0.")
+        target = self._team(team)  # raises if there's no such team
+        self._save_undo(f"Score fix: {target.name} {amount:+d}")
+        target.score += amount
 
     def undo(self) -> None:
         """Put the game back exactly as it was before the last scoring action
-        (Correct, Wrong, No one got it, or a manual score change)."""
+        (Correct, Wrong, Reveal answer, or a manual score change)."""
         if not self._undo_stack:
             raise GameError("Nothing to undo.")
-        self._s = self._undo_stack.pop()
+        _label, self._s = self._undo_stack.pop()
         if self._s.phase == Phase.ANSWERING:
             self._s.answer_started = self.clock()  # restart their answer timer
         if self._s.phase == Phase.OPEN:
@@ -260,13 +281,18 @@ class Game:
     def can_undo(self) -> bool:
         return bool(self._undo_stack)
 
+    @property
+    def undo_label(self) -> str | None:
+        """What Undo would undo, e.g. "Correct: Shepherds +300" (None if nothing)."""
+        return self._undo_stack[-1][0] if self._undo_stack else None
+
     # ------------------------------------------------------------------
     # What the pages get to see
     # ------------------------------------------------------------------
 
     def state_for_board(self) -> dict:
-        """For /board and the team phones: never contains the answer, except after
-        "No one got it" when it's meant to be shown."""
+        """For /board and the team phones: never contains the answer until the clue is
+        over (after Correct or Reveal answer), when it's meant to be shown."""
         s = self._s
         state = {
             "title": self.questions.title,
@@ -287,6 +313,7 @@ class Game:
             "answer_seconds": None,
             "answer_seconds_left": None,
             "answer_grace_left": None,
+            "result": s.result if s.phase == Phase.REVEALED else None,
         }
         if s.current is not None and s.phase != Phase.BOARD:
             ci, row = s.current
@@ -317,6 +344,9 @@ class Game:
         if state["clue"] is not None:
             state["clue"]["answer"] = self._current_clue().answer
         state["can_undo"] = self.can_undo
+        state["undo_label"] = self.undo_label
+        # For the setup screen: the colors teams 1-6 get (one list, kept here).
+        state["team_colors"] = [{"name": n, "color": c} for n, c in TEAM_COLORS]
         state["settings"] = {
             "answer_seconds": self.settings.answer_seconds,
             "answer_grace_seconds": self.settings.answer_grace_seconds,
@@ -369,7 +399,10 @@ class Game:
         s.current = None
         s.buzzed_team = None
         s.answer_started = None
+        s.result = None
 
-    def _save_undo(self) -> None:
+    def _save_undo(self, label: str) -> None:
+        """Remember the state as it is right now, before a scoring action changes it.
+        label says what the action was, for the host's Undo button."""
         # deepcopy = a full independent copy, so later changes don't touch the saved one.
-        self._undo_stack.append(copy.deepcopy(self._s))
+        self._undo_stack.append((label, copy.deepcopy(self._s)))

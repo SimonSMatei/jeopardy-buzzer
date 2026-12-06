@@ -1,12 +1,13 @@
 // Switch a page to the theme the server chose ("classic" or "christmas").
 // Add ?theme=christmas or ?theme=classic to any page's address to preview a theme.
 
-export function applyTheme(serverTheme) {
+// options.snow: false for control pages, where falling snow would just get in the way.
+export function applyTheme(serverTheme, { snow = true } = {}) {
   const forced = new URLSearchParams(location.search).get("theme");
   const theme = forced || serverTheme || "classic";
   document.body.classList.remove("theme-classic", "theme-christmas");
   document.body.classList.add(`theme-${theme}`);
-  if (theme === "christmas") makeSnow();
+  if (theme === "christmas" && snow) makeSnow();
 }
 
 function makeSnow() {

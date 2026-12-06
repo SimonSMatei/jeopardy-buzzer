@@ -54,6 +54,12 @@ def board():
     return FileResponse(STATIC_DIR / "board.html")
 
 
+@app.get("/host")
+def host():
+    """Host controls (asks for the PIN)."""
+    return FileResponse(STATIC_DIR / "host.html")
+
+
 @app.get("/dev")
 def dev():
     """Bare-bones test page: every action as a button, plus the raw state."""

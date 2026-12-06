@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Host - Jeopardy Buzzer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/host.css">
+</head>
+<body>
+  <div class="offline-badge">Reconnecting…</div>
+
+  <!-- 1. PIN ---------------------------------------------------------------- -->
+  <section id="pin-screen" class="screen">
+    <form id="pin-form" class="card">
+      <h1>Host controls</h1>
+      <p>Enter the host PIN shown in the server window.</p>
+      <input id="pin-input" inputmode="numeric" autocomplete="off" maxlength="12" required>
+      <button type="submit" class="big">Enter</button>
+      <p id="pin-error" class="error"></p>
+    </form>
+  </section>
+
+  <!-- 2. Setup -------------------------------------------------------------- -->
+  <section id="setup-screen" class="screen">
+    <form id="setup-form" class="card">
+      <h1 id="setup-title"></h1>
+      <p>How many teams?</p>
+      <div id="team-count" class="segmented">
+        <label><input type="radio" name="count" value="4"> 4</label>
+        <label><input type="radio" name="count" value="5" checked> 5</label>
+        <label><input type="radio" name="count" value="6"> 6</label>
+      </div>
+      <p>Team names <span class="hint">(leave blank to use the color)</span></p>
+      <div id="team-names"></div>
+      <button type="submit" class="big good">Start game</button>
+    </form>
+  </section>
+
+  <!-- 3. Game --------------------------------------------------------------- -->
+  <section id="game-screen" class="screen">
+    <header class="topbar">
+      <strong id="game-title"></strong>
+      <span class="spacer"></span>
+      <a href="/board" target="_blank">Open the TV board</a>
+      <button id="reset-btn" class="small danger">Reset game…</button>
+    </header>
+
+    <div class="game-layout">
+      <div id="mini-grid"></div>
+
+      <div id="clue-panel">
+        <div id="clue-info">
+          <div class="clue-meta">
+            <span id="c-category"></span>
+            <span id="c-value"></span>
+          </div>
+          <div id="c-text"></div>
+          <div class="answer-label">Answer</div>
+          <div id="c-answer"></div>
+        </div>
+        <div id="status"></div>
+
+        <div id="actions">
+          <button data-action="open_buzzing" class="primary">Open buzzers <kbd>Space</kbd></button>
+          <button data-action="correct" class="good">Correct <kbd>C</kbd></button>
+          <button data-action="wrong" class="bad">Wrong <kbd>W</kbd></button>
+          <button data-action="reveal_answer">Reveal answer <kbd>R</kbd></button>
+          <button data-action="back_to_board">Back to board <kbd>Esc</kbd></button>
+          <button data-action="undo" id="undo-btn">Undo <kbd>U</kbd></button>
+        </div>
+      </div>
+    </div>
+
+    <footer id="score-panel">
+      <label class="adjust">Fix scores by
+        <input id="adjust-amount" type="number" value="100" step="50" min="1">
+      </label>
+      <div id="team-scores"></div>
+    </footer>
+  </section>
+
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="/static/js/host.js"></script>
+</body>
+</html>

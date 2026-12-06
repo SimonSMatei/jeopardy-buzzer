@@ -79,6 +79,14 @@ function renderClue(state) {
   view.classList.toggle("buzz-open", state.phase === "open");
   view.classList.toggle("revealed", state.phase === "revealed");
   view.classList.toggle("answering", state.phase === "answering");
+
+  // After Correct: who got it, and the points, under the answer.
+  const winner = state.result && state.teams.find((t) => t.number === state.result.team);
+  view.classList.toggle("has-result", Boolean(winner));
+  if (winner) {
+    $("result-banner").style.setProperty("--team-color", winner.color);
+    $("result-banner").textContent = `${winner.name} +${state.result.points}`;
+  }
   // The banner / answer / "BUZZ IN!" take space below the clue, so re-fit the text.
   fitClueText();
 
@@ -92,7 +100,8 @@ function renderClue(state) {
 function renderScores(state) {
   const strip = $("scores");
   strip.replaceChildren();
-  const inClue = !["setup", "board"].includes(state.phase);
+  // Dim teams that answered wrong, but only while the clue is still being played.
+  const inClue = ["clue", "open", "answering"].includes(state.phase);
 
   for (const team of state.teams) {
     const box = document.createElement("div");
