@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Board - Jeopardy Buzzer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/board.css">
+</head>
+<body>
+  <!-- Browsers only allow full screen (and later, sound) after a click on the page. -->
+  <div id="start-overlay">
+    <div>
+      <h1 class="title">Jeopardy Buzzer</h1>
+      <p>Click anywhere to start full screen</p>
+    </div>
+  </div>
+
+  <div class="offline-badge">Reconnecting…</div>
+
+  <main id="stage">
+    <!-- Only one of these views is shown at a time (see board.js: showView). -->
+    <section id="view-message" class="view">
+      <h1 id="game-title" class="title"></h1>
+      <p id="message-text">Waiting for the host to set up the teams…</p>
+    </section>
+
+    <section id="view-grid" class="view">
+      <div id="grid"></div>
+    </section>
+
+    <section id="view-clue" class="view">
+      <header class="clue-header">
+        <span id="clue-category"></span>
+        <span id="clue-value"></span>
+      </header>
+      <div id="clue-text"></div>
+      <div id="clue-answer"></div>
+      <div id="open-label">BUZZ IN!</div>
+
+      <div id="buzz-banner">
+        <span id="banner-name"></span>
+        <div id="timer">
+          <div id="timer-bar"></div>
+          <span id="timer-text"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="scores"></footer>
+
+  <script type="module" src="/static/js/board.js"></script>
+</body>
+</html>

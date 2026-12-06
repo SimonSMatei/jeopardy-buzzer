@@ -79,9 +79,10 @@ class HelloError(Exception):
 
 
 class Hub:
-    def __init__(self, game: Game, pin: str):
+    def __init__(self, game: Game, pin: str, theme: str = "classic"):
         self.game = game
         self.pin = pin
+        self.theme = theme  # sent to every page in its welcome message
         self.clients: set[Client] = set()
 
     # ------------------------------------------------------------------
@@ -101,7 +102,8 @@ class Hub:
 
         self.clients.add(client)
         try:
-            await ws.send_json({"type": "welcome", "role": client.role, "team": client.team})
+            await ws.send_json({"type": "welcome", "role": client.role, "team": client.team,
+                                "theme": self.theme})
             await self._send_state(client, *self._states())
             while True:
                 msg = await self._receive(ws)

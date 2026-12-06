@@ -332,13 +332,23 @@ def test_host_always_sees_the_answer(game):
 # Answer timer
 # ----------------------------------------------------------------------------
 
+def test_timer_waits_for_the_banner_flash_before_counting(game, clock):
+    open_clue(game, 1, 0)
+    game.buzz(1)
+    clock.advance(1.0)  # still flashing (grace is 1.2 s)
+    state = game.state_for_board()
+    assert state["answer_seconds_left"] == 10
+    assert state["answer_grace_left"] == 0.2
+
+
 def test_timer_uses_default_seconds(game, clock):
     open_clue(game, 1, 0)
     game.buzz(1)
-    clock.advance(3)
+    clock.advance(1.2 + 3)  # flash, then 3 seconds of countdown
     state = game.state_for_board()
     assert state["answer_seconds"] == 10
     assert state["answer_seconds_left"] == 7
+    assert state["answer_grace_left"] == 0
 
 
 def test_timer_uses_clue_seconds_when_given(game):

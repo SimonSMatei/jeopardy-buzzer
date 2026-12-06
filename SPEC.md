@@ -29,6 +29,23 @@ buzzed first, and only the host can change scores.
 - One device per team: if a second device opens the same team's buzzer page, the newest
   connection takes over and the host's connection panel shows that it happened.
 
+## Look and feel
+
+- Our own game-show style (not a copy of the TV show), with free open-licensed fonts
+  served locally: Anton (values, headings), Libre Franklin (clue text) and Mountains of
+  Christmas (titles, Christmas theme only). License files sit next to the fonts.
+- Two themes: "christmas" (deep green, gold, red accents, light snowfall) and "classic"
+  (deep blue and gold). The server picks Christmas automatically in December and classic
+  the rest of the year; `config.json` will be able to force one. Add `?theme=christmas`
+  or `?theme=classic` to any page's address to preview a theme.
+- Board: scores in a strip along the bottom, each team shown with its name and color.
+- Buzz moment: a banner in the team's color appears below the clue (the clue stays
+  readable), flashes twice, then stays solid with a countdown bar. The countdown only
+  starts after the flashes (a 1.2 s pause, also used by the server and the remote), so
+  everyone sees who buzzed and the team gets its full answer time. At zero it shows
+  "TIME!". The scoreboard also highlights the team that buzzed and dims teams that
+  already answered wrong.
+
 ## Pages
 
 ### 1. `/board` - TV screen

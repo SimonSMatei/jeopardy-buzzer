@@ -1,0 +1,240 @@
+/* The TV screen. Sizes use vw/vh (percent of the screen) so it fills any TV. */
+
+body {
+  display: grid;
+  grid-template-rows: 1fr 17vh; /* stage on top, score strip at the bottom */
+  height: 100vh;
+  overflow: hidden;
+  cursor: none; /* hide the mouse pointer on the TV */
+}
+
+.title {
+  font-family: var(--font-title);
+  font-weight: normal;
+  color: var(--accent);
+  font-size: 7vw;
+  margin: 0;
+  text-shadow: 0 .4vw 0 rgba(0, 0, 0, .45);
+}
+
+/* ---- Start overlay ------------------------------------------------------- */
+#start-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 2vw;
+}
+#start-overlay.hidden { display: none; }
+
+/* ---- Views ---------------------------------------------------------------- */
+#stage { position: relative; z-index: 1; min-height: 0; padding: 1.2vh 1.2vw 0; }
+.view { display: none; height: 100%; }
+.view.active { display: flex; }
+
+#view-message {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 3vh;
+}
+#message-text { font-size: 2.6vw; color: var(--text-dim); margin: 0; }
+
+/* ---- Grid ----------------------------------------------------------------- */
+#grid {
+  flex: 1;
+  display: grid;
+  /* columns set by board.js (5 or 6 categories); header row a bit taller */
+  grid-template-rows: 1.25fr repeat(5, 1fr);
+  gap: .5vw;
+  background: var(--tile-edge);
+  padding: .5vw;
+  border-radius: .6vw;
+}
+.cell {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: var(--tile);
+  border-radius: .3vw;
+  box-shadow: inset 0 0 1.2vw rgba(0, 0, 0, .35);
+  padding: .4vw;
+  min-height: 0;
+  overflow: hidden;
+}
+.cell.category {
+  font-family: var(--font-display);
+  font-size: 2.1vw;
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  text-shadow: .15vw .15vw 0 rgba(0, 0, 0, .6);
+}
+.cell.value {
+  font-family: var(--font-display);
+  font-size: 5vw;
+  color: var(--accent);
+  text-shadow: .25vw .25vw 0 rgba(0, 0, 0, .6);
+}
+.cell.value.used {
+  background: var(--tile-used);
+  color: transparent;
+  text-shadow: none;
+  box-shadow: none;
+}
+.theme-christmas .cell.category { border-bottom: .35vw solid var(--christmas-red); }
+
+/* ---- Clue screen ------------------------------------------------------------ */
+#view-clue {
+  position: relative;
+  flex-direction: column;
+  background: var(--tile);
+  border-radius: .8vw;
+  box-shadow: inset 0 0 4vw rgba(0, 0, 0, .4);
+  padding: 2vh 4vw 3vh;
+  border: .5vw solid transparent;
+}
+.clue-header {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-size: 2.6vw;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+#clue-value { color: var(--accent); }
+
+#clue-text {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-weight: 800;
+  line-height: 1.18;
+  text-transform: uppercase;
+  text-shadow: .2vw .2vw 0 rgba(0, 0, 0, .55);
+  /* font-size is set by board.js so long clues still fit */
+}
+
+#clue-answer {
+  display: none;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 4.5vw;
+  color: var(--accent);
+  text-shadow: .25vw .25vw 0 rgba(0, 0, 0, .6);
+}
+#view-clue.revealed #clue-answer { display: block; }
+
+/* Buzzers open: glowing border + label, so players know NOW is the time. */
+#open-label {
+  display: none;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 2.4vw;
+  letter-spacing: .1em;
+  color: var(--accent);
+}
+#view-clue.buzz-open { border-color: var(--accent); animation: glow 1.2s ease-in-out infinite; }
+#view-clue.buzz-open #open-label { display: block; }
+@keyframes glow {
+  50% { box-shadow: inset 0 0 4vw rgba(0, 0, 0, .4), 0 0 2.5vw var(--accent); }
+}
+
+/* ---- Buzz banner ------------------------------------------------------------- */
+/* Sits below the clue (not on top of it): the clue text shrinks to make room. */
+#buzz-banner {
+  display: none;
+  margin-top: 2vh;
+  padding: 1.4vh 2vw 1.6vh;
+  border-radius: .8vw;
+  background: var(--team-color, #888);
+  border: .4vw solid #fff;
+  box-shadow: 0 1vh 3vh rgba(0, 0, 0, .55);
+  text-align: center;
+}
+#view-clue.answering #buzz-banner { display: block; }
+/* 2 flashes, 1.12 s in all. The countdown waits answer_grace_seconds (1.2 s, game.py)
+   so it starts right after; change both together. */
+#buzz-banner.flash { animation: flash .28s step-end 4; }
+@keyframes flash { 50% { background: #fff; } }
+
+#banner-name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 5vw;
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: #fff;
+  /* dark outline so the name reads on every team color, even yellow */
+  text-shadow: 0 0 .5vw #000, .2vw .2vw 0 #000;
+}
+
+#timer {
+  position: relative;
+  height: 4.4vh;
+  margin-top: 1vh;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .45);
+  overflow: hidden;
+}
+#timer-bar { height: 100%; width: 100%; background: rgba(255, 255, 255, .8); }
+#timer-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 3.4vh var(--font-text);
+  color: #fff;
+  text-shadow: 0 0 .3vh #000, 0 0 .6vh #000; /* readable over the bar and the dark */
+}
+#buzz-banner.time-up #timer { background: #b00020; }
+
+/* ---- Score strip ---------------------------------------------------------------- */
+#scores {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 1vw;
+  padding: 1.2vh 1.2vw;
+}
+.score {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  border-radius: .6vw;
+  background: rgba(0, 0, 0, .4);
+  border-top: 1.1vh solid var(--team-color);
+  transition: opacity .3s, transform .3s;
+}
+.score .name {
+  font: 700 1.6vw var(--font-text);
+  max-width: 95%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.score .points {
+  font-family: var(--font-display);
+  font-size: 4.2vw;
+  line-height: 1;
+  color: var(--accent);
+}
+.score .points.negative { color: #ff6b6b; }
+.score.buzzed { background: var(--team-color); transform: translateY(-1vh); }
+.score.buzzed .name, .score.buzzed .points { color: #fff; text-shadow: 0 0 .4vw #000; }
+.score.locked { opacity: .35; }
+
+@media (prefers-reduced-motion: reduce) {
+  #buzz-banner.flash, #view-clue.buzz-open { animation: none; }
+}

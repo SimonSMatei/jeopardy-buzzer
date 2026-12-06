@@ -1,0 +1,94 @@
+/* Fonts and colors shared by every page. All fonts are served locally (no internet).
+   Licenses: see the *-OFL.txt / *-LICENSE.txt files next to each font. */
+
+@font-face {
+  font-family: "Anton";
+  src: url("/static/fonts/Anton-Regular.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Libre Franklin";
+  src: url("/static/fonts/LibreFranklin.ttf") format("truetype");
+  font-weight: 100 900; /* one variable font file covers every weight */
+  font-display: block;
+}
+@font-face {
+  font-family: "Mountains of Christmas";
+  src: url("/static/fonts/MountainsofChristmas-Bold.ttf") format("truetype");
+  font-display: block;
+}
+
+/* ---- Classic theme (the default) --------------------------------------- */
+:root {
+  --font-display: "Anton", Impact, "Arial Narrow", sans-serif;  /* values, headings */
+  --font-text: "Libre Franklin", "Segoe UI", Arial, sans-serif;  /* clue text */
+  --font-title: var(--font-display);                              /* game title */
+
+  --bg: #050b3a;              /* page background */
+  --bg-glow: #1a2a9c;         /* soft glow in the middle of the background */
+  --tile: #0d1f8c;            /* grid cells and clue screen */
+  --tile-edge: #050b3a;       /* gaps between cells */
+  --tile-used: #0a1560;
+  --accent: #ffc83d;          /* point values, highlights */
+  --text: #ffffff;
+  --text-dim: rgba(255, 255, 255, 0.55);
+}
+
+/* ---- Christmas theme ---------------------------------------------------- */
+.theme-christmas {
+  --font-title: "Mountains of Christmas", var(--font-display);
+
+  --bg: #08261a;
+  --bg-glow: #13532f;
+  --tile: #0f4a2b;
+  --tile-edge: #062014;
+  --tile-used: #0b3320;
+  --accent: #ffd45e;
+  --christmas-red: #c8102e;
+}
+
+/* ---- Base ---------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: radial-gradient(ellipse at center, var(--bg-glow) 0%, var(--bg) 70%);
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-text);
+}
+
+/* Shown by connection.js while the connection to the server is down. */
+.offline-badge {
+  position: fixed;
+  top: 1vh;
+  right: 1vw;
+  z-index: 100;
+  padding: .4em .9em;
+  border-radius: 999px;
+  background: #b00020;
+  color: #fff;
+  font: 700 clamp(12px, 1.4vw, 24px) var(--font-text);
+  display: none;
+}
+body.offline .offline-badge { display: block; }
+
+/* Christmas snowfall (made by theme.js; hidden in the classic theme). */
+.snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+.snow span {
+  position: absolute;
+  top: -5vh;
+  color: #fff;
+  opacity: .35;
+  animation: snowfall linear infinite;
+}
+@keyframes snowfall {
+  to { transform: translateY(110vh) translateX(4vw); }
+}
+body:not(.theme-christmas) .snow { display: none; }
+
+/* People who've asked their device for less motion get no snow or flashing. */
+@media (prefers-reduced-motion: reduce) {
+  .snow { display: none; }
+}

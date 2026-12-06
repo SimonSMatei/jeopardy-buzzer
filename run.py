@@ -15,6 +15,7 @@ from src.server.hub import Hub, make_pin
 from src.server.main import app
 from src.server.network import get_local_ips
 from src.server.questions import QuestionsError, load_questions, summary
+from src.server.theme import pick_theme
 
 PORT = 8000
 DEFAULT_QUESTIONS = Path("questions.json")
@@ -34,13 +35,15 @@ def main() -> None:
         sys.exit(1)
     app.state.questions = questions  # the rest of the app reads them from here
     pin = make_pin()  # TODO (milestone 3): let config.json set a fixed PIN
-    app.state.hub = Hub(Game(questions), pin)
+    theme = pick_theme()  # TODO (milestone 3): let config.json force a theme
+    app.state.hub = Hub(Game(questions), pin, theme)
 
     ips = get_local_ips()
     print()
     print("=" * 50)
     print("  Jeopardy Buzzer is starting")
     print(f"  Questions: {summary(questions)}")
+    print(f"  Theme: {theme}")
     print(f"  On this laptop:   http://localhost:{PORT}")
     if ips:
         print(f"  On other devices: http://{ips[0]}:{PORT}")

@@ -56,7 +56,8 @@ def start_game_and_open_clue(host):
 def test_board_connects_and_gets_state(client):
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "role": "board"})
-        assert ws.receive_json() == {"type": "welcome", "role": "board", "team": None}
+        assert ws.receive_json() == {"type": "welcome", "role": "board", "team": None,
+                                     "theme": "classic"}
         state = ws.receive_json()
         assert state["type"] == "state"
         assert state["state"]["phase"] == "setup"

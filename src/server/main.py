@@ -48,6 +48,12 @@ def favicon():
     return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
+@app.get("/board")
+def board():
+    """The TV screen."""
+    return FileResponse(STATIC_DIR / "board.html")
+
+
 @app.get("/dev")
 def dev():
     """Bare-bones test page: every action as a button, plus the raw state."""

@@ -62,6 +62,9 @@ class GameError(Exception):
 @dataclass
 class GameSettings:
     answer_seconds: float = 10.0      # default answer timer; a clue's "seconds" overrides it
+    # Pause between the buzz and the countdown starting, while the board's banner flashes,
+    # so everyone sees who buzzed first. Keep in step with the flash in board.css.
+    answer_grace_seconds: float = 1.2
     deduct_on_wrong: bool = True
     early_penalty_seconds: float = 0.5  # 0 turns the early-buzz penalty off
 
@@ -283,6 +286,7 @@ class Game:
             "wrong_teams": sorted(s.wrong_teams),
             "answer_seconds": None,
             "answer_seconds_left": None,
+            "answer_grace_left": None,
         }
         if s.current is not None and s.phase != Phase.BOARD:
             ci, row = s.current
@@ -298,9 +302,13 @@ class Game:
                 state["clue"]["answer"] = clue.answer
         if s.phase == Phase.ANSWERING:
             total = self._answer_seconds()
-            elapsed = self.clock() - s.answer_started
+            since_buzz = self.clock() - s.answer_started
+            grace_left = max(0.0, self.settings.answer_grace_seconds - since_buzz)
+            counted = max(0.0, since_buzz - self.settings.answer_grace_seconds)
             state["answer_seconds"] = total
-            state["answer_seconds_left"] = max(0.0, round(total - elapsed, 2))
+            # The countdown only starts once the grace pause is over.
+            state["answer_grace_left"] = round(grace_left, 2)
+            state["answer_seconds_left"] = max(0.0, round(total - counted, 2))
         return state
 
     def state_for_host(self) -> dict:
@@ -311,6 +319,7 @@ class Game:
         state["can_undo"] = self.can_undo
         state["settings"] = {
             "answer_seconds": self.settings.answer_seconds,
+            "answer_grace_seconds": self.settings.answer_grace_seconds,
             "deduct_on_wrong": self.settings.deduct_on_wrong,
             "early_penalty_seconds": self.settings.early_penalty_seconds,
         }
