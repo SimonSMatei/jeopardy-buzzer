@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover: use the whole screen on phones with a notch -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Buzzer - Jeopardy Buzzer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/buzz.css">
+</head>
+<body>
+  <!-- Shown when the address has no (valid) team number. -->
+  <nav id="pick-team" hidden>
+    <h1>Which team?</h1>
+    <div id="team-links"></div>
+  </nav>
+
+  <main id="buzzer" hidden>
+    <header>
+      <span id="team-name"></span>
+      <span id="connection" role="status">CONNECTING…</span>
+    </header>
+    <button id="button" type="button" data-look="wait">
+      <span id="main-text">Wait…</span>
+      <span id="sub-text"></span>
+    </button>
+  </main>
+
+  <script type="module" src="/static/js/buzz.js"></script>
+</body>
+</html>

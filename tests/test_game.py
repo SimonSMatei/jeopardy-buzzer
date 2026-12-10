@@ -216,15 +216,33 @@ def test_correct_without_a_buzz_is_an_error(game):
 # Early-buzz penalty
 # ----------------------------------------------------------------------------
 
-def test_early_buzz_gets_a_short_penalty(game, clock):
+def test_pressing_just_before_buzzing_opens_costs_the_rest_of_the_penalty(game, clock):
     game.select_clue(0, 0)
-    game.buzz(2)  # too early
+    game.buzz(2)  # too early: locked out for 0.5 s from this press
+    clock.advance(0.2)
     game.open_buzzing()
     assert game.buzz(2) == BuzzResult.PENALTY
-    clock.advance(0.49)
-    assert game.buzz(2) == BuzzResult.PENALTY
-    clock.advance(0.02)
+    assert game.penalty_left(2) == pytest.approx(0.3)
+    clock.advance(0.31)
     assert game.buzz(2) == BuzzResult.ACCEPTED
+
+
+def test_an_accidental_press_long_before_opening_costs_nothing(game, clock):
+    game.select_clue(0, 0)
+    game.buzz(2)
+    clock.advance(0.6)
+    game.open_buzzing()
+    assert game.buzz(2) == BuzzResult.ACCEPTED
+
+
+def test_every_early_press_restarts_the_penalty(game, clock):
+    game.select_clue(0, 0)
+    for _ in range(5):  # mashing the button
+        game.buzz(2)
+        clock.advance(0.3)
+    game.open_buzzing()
+    assert game.penalty_left(2) == pytest.approx(0.2)
+    assert game.buzz(2) == BuzzResult.PENALTY
 
 
 def test_penalty_does_not_affect_teams_that_waited(game):

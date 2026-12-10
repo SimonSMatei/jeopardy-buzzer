@@ -126,7 +126,9 @@ It runs the whole game: the laptop is only needed for setup and as a backup.
 - Every buzz after the first is ignored until the host acts (Correct / Wrong / close clue).
 - Early-buzz penalty: if a team presses while buzzing is closed during a clue (while the
   host reads it, or while another team is answering), that team is locked out for 0.5 s
-  the next time buzzing opens (configurable; 0 disables it). No points are taken off.
+  from that press (configurable; 0 disables it). Pressing early again restarts the 0.5 s,
+  so mashing hurts, but one accidental touch well before buzzing opens costs nothing.
+  No points are taken off.
   The penalty never carries over to the next clue.
 - Scores may go negative (as in real Jeopardy).
 - Undo puts the whole game back to just before the last scoring action (Correct, Wrong,

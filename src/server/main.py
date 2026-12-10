@@ -66,6 +66,12 @@ def remote():
     return FileResponse(STATIC_DIR / "remote.html")
 
 
+@app.get("/buzz")
+def buzz():
+    """A team's buzzer: /buzz?team=3. Without a team number it shows a list to pick from."""
+    return FileResponse(STATIC_DIR / "buzz.html")
+
+
 @app.get("/dev")
 def dev():
     """Bare-bones test page: every action as a button, plus the raw state."""

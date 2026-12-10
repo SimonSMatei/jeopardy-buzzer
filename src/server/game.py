@@ -88,9 +88,8 @@ class _State:
     buzzed_team: int | None = None           # who is answering
     answer_started: float | None = None      # clock time they got in (for the timer)
     wrong_teams: set[int] = field(default_factory=set)   # answered this clue wrong
-    early_teams: set[int] = field(default_factory=set)   # pressed while closed
-    penalized: set[int] = field(default_factory=set)     # early teams, this opening
-    opened_at: float | None = None           # clock time buzzing last opened
+    # Early-buzz penalty: team -> clock time until which it can't buzz
+    penalty_until: dict[int, float] = field(default_factory=dict)
     result: dict | None = None               # after Correct: {"team": 2, "points": 300}
 
 
@@ -154,9 +153,7 @@ class Game:
         s.buzzed_team = None
         s.answer_started = None
         s.wrong_teams = set()
-        s.early_teams = set()
-        s.penalized = set()
-        s.opened_at = None
+        s.penalty_until = {}
         s.result = None
 
     def open_buzzing(self) -> None:
@@ -174,9 +171,7 @@ class Game:
             return BuzzResult.ALREADY_WRONG
 
         if s.phase == Phase.OPEN:
-            in_penalty = (team in s.penalized
-                          and self.clock() < s.opened_at + self.settings.early_penalty_seconds)
-            if in_penalty:
+            if self.penalty_left(team) > 0:
                 return BuzzResult.PENALTY
             # First valid buzz: this team is in. Everyone else is now TOO_LATE.
             s.phase = Phase.ANSWERING
@@ -188,11 +183,11 @@ class Game:
             if team != s.buzzed_team:
                 # Buzzing is closed while someone answers. If they get it wrong, buzzing
                 # reopens, so this press still counts as early.
-                s.early_teams.add(team)
+                self._start_penalty(team)
             return BuzzResult.TOO_LATE
 
         if s.phase == Phase.CLUE:
-            s.early_teams.add(team)  # pressed before the host opened buzzing
+            self._start_penalty(team)  # pressed before the host opened buzzing
         return BuzzResult.NOT_OPEN
 
     def correct(self) -> None:
@@ -274,8 +269,6 @@ class Game:
         _label, self._s = self._undo_stack.pop()
         if self._s.phase == Phase.ANSWERING:
             self._s.answer_started = self.clock()  # restart their answer timer
-        if self._s.phase == Phase.OPEN:
-            self._s.opened_at = self.clock()
 
     @property
     def can_undo(self) -> bool:
@@ -363,6 +356,10 @@ class Game:
     def phase(self) -> Phase:
         return self._s.phase
 
+    def penalty_left(self, team: int) -> float:
+        """Seconds until this team may buzz again after pressing too early (0 = now)."""
+        return max(0.0, self._s.penalty_until.get(team, 0.0) - self.clock())
+
     def score(self, team: int) -> int:
         return self._team(team).score
 
@@ -387,11 +384,12 @@ class Game:
         return sum(1 for t in self._s.teams if t.number not in self._s.wrong_teams)
 
     def _open(self) -> None:
-        s = self._s
-        s.phase = Phase.OPEN
-        s.opened_at = self.clock()
-        s.penalized = s.early_teams  # pressed too early -> short wait this time
-        s.early_teams = set()
+        self._s.phase = Phase.OPEN
+
+    def _start_penalty(self, team: int) -> None:
+        """Pressed too early: no buzzing for a moment, counted from this press. Pressing
+        early again restarts it, so mashing hurts but one stray touch is soon over."""
+        self._s.penalty_until[team] = self.clock() + self.settings.early_penalty_seconds
 
     def _back_to_board(self) -> None:
         s = self._s

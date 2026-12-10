@@ -121,12 +121,24 @@ def test_phone_cannot_buzz_for_another_team(client):
     assert result["team"] == 3  # ignored the "team": 1; buzzed as itself
 
 
+def test_early_press_tells_the_phone_how_long_to_wait(client):
+    host = connect(client, role="host", pin=PIN)
+    phone = connect(client, role="team", team=3)
+    host.send_json({"type": "setup", "team_count": 5})
+    host.send_json({"type": "select_clue", "category": 0, "row": 0})
+    state_where(phone, lambda s: s["phase"] == "clue")
+    phone.send_json({"type": "buzz"})
+    result = next_of_type(phone, "buzz_result")
+    assert result["result"] == "not_open"
+    assert 0 < result["penalty_left"] <= 0.5
+
+
 def test_keyboard_buzz_from_host_page(client):
     host = connect(client, role="host", pin=PIN)
     start_game_and_open_clue(host)
     host.send_json({"type": "buzz", "team": 2})
     assert next_of_type(host, "buzz_result") == {
-        "type": "buzz_result", "team": 2, "result": "accepted"}
+        "type": "buzz_result", "team": 2, "result": "accepted", "penalty_left": 0}
 
 
 def test_only_the_host_gets_the_answer(client):
@@ -148,3 +160,8 @@ def test_garbage_messages_do_not_crash_the_server(client):
     assert board.receive_json()["type"] == "error"
     board.send_json({"type": "buzz", "team": "two"})
     assert board.receive_json()["type"] == "error"
+
+
+@pytest.mark.parametrize("path", ["/", "/board", "/host", "/remote", "/buzz?team=1", "/dev"])
+def test_every_page_loads(client, path):
+    assert client.get(path).status_code == 200

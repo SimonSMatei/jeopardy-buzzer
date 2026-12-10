@@ -181,7 +181,8 @@ class Hub:
         # buzzes can't both win. (See the note at the top of game.py.)
         result = self.game.buzz(team)
 
-        await client.ws.send_json({"type": "buzz_result", "team": team, "result": result})
+        await client.ws.send_json({"type": "buzz_result", "team": team, "result": result,
+                                   "penalty_left": round(self.game.penalty_left(team), 3)})
         if result == BuzzResult.ACCEPTED:
             await self.broadcast()
 
