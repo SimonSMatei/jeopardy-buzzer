@@ -55,6 +55,7 @@ export class HostLink {
         onStatus: (connected) => this.handlers.onStatus?.(connected),
         onMessage: (msg) => {
           if (msg.type === "error") this.handlers.onError?.(msg.message);
+          if (msg.type === "connections") this.handlers.onConnections?.(msg);
         },
         onWrongPin: () => {
           localStorage.removeItem(PIN_KEY);

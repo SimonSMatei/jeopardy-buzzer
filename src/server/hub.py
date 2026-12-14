@@ -11,6 +11,14 @@ How a page talks to the server:
      state_for_host() (with answers), everyone else gets state_for_board().
   Problems come back to the sender only, as {"type": "error", "message": "..."}.
 
+Keeping connections honest:
+  - Every 2 s the server sends {"type": "ping", "t": ...}; pages answer {"type": "pong"}
+    with the same t. The round trip is each page's ping, shown on the host page.
+  - A page that says nothing for 6 s (a phone that went to sleep, Wi-Fi gone) is
+    dropped, so it never looks connected when it isn't. The page then reconnects.
+  - One device per team: when a second device opens a team's buzzer, the older one is
+    closed with code 4001 and told it was replaced. It doesn't reconnect by itself.
+
 Security lives here, not in the pages (anyone can edit a page in their browser):
   - Host actions need a connection that said hello with the right PIN.
   - A team phone can only buzz for its own team.
@@ -21,7 +29,8 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -30,6 +39,8 @@ from .game import BuzzResult, Game, GameError
 # Close codes the pages understand (4000-4999 are free for apps to use).
 CLOSE_BAD_HELLO = 4000
 CLOSE_WRONG_PIN = 4003  # the page should ask for the PIN again, not keep retrying
+CLOSE_REPLACED = 4001   # another device took over this team: don't reconnect
+CLOSE_SILENT = 4008     # stopped answering pings
 
 
 def _int(msg: dict, key: str) -> int:
@@ -66,6 +77,8 @@ class Client:
     ws: WebSocket
     role: str              # "board", "team" or "host"
     team: int | None = None
+    ping_ms: float | None = None  # last measured round trip
+    last_heard: float = field(default_factory=time.monotonic)  # last message from it
 
     @property
     def is_host(self) -> bool:
@@ -80,13 +93,18 @@ class HelloError(Exception):
 
 class Hub:
     def __init__(self, game: Game, pin: str, theme: str = "classic",
-                 remote_mode: str = "tap"):
+                 remote_mode: str = "tap", ping_interval: float = 2.0,
+                 silent_after: float = 6.0):
         self.game = game
         self.pin = pin
         # Sent to every page in its welcome message:
         self.theme = theme
         self.remote_mode = remote_mode  # phone remote: "tap" or "hold" to open buzzers
         self.clients: set[Client] = set()
+        self.ping_interval = ping_interval
+        self.silent_after = silent_after
+        self.takeovers: dict[int, int] = {}  # team -> times another device took over
+        self._pinger: asyncio.Task | None = None
 
     # ------------------------------------------------------------------
     # One connection, from hello to goodbye
@@ -103,18 +121,24 @@ class Hub:
         except WebSocketDisconnect:
             return
 
+        if client.role == "team":
+            await self._replace_older_devices(client.team)
         self.clients.add(client)
+        self._start_pinger()
         try:
             await ws.send_json({"type": "welcome", "role": client.role, "team": client.team,
                                 "theme": self.theme, "remote_mode": self.remote_mode})
             await self._send_state(client, *self._states())
+            await self.send_connections()
             while True:
                 msg = await self._receive(ws)
+                client.last_heard = time.monotonic()
                 await self._handle(client, msg)
         except WebSocketDisconnect:
             pass
         finally:
             self.clients.discard(client)
+            await self.send_connections()
 
     async def _receive(self, ws: WebSocket) -> dict:
         """Next message as a dict. Garbage becomes an empty dict (-> "unknown message")."""
@@ -151,7 +175,11 @@ class Hub:
     async def _handle(self, client: Client, msg: dict) -> None:
         kind = msg.get("type")
 
-        if kind == "buzz":
+        if kind == "pong":
+            sent = msg.get("t")
+            if isinstance(sent, (int, float)) and not isinstance(sent, bool):
+                client.ping_ms = round(time.monotonic() * 1000 - sent, 1)
+        elif kind == "buzz":
             await self._buzz(client, msg)
         elif kind in HOST_ACTIONS:
             if not client.is_host:
@@ -210,6 +238,75 @@ class Hub:
         )
         for client, result in zip(clients, results):
             if isinstance(result, Exception):
+                self.clients.discard(client)
+
+    # ------------------------------------------------------------------
+    # Pings, silent pages and the host's connection panel
+    # ------------------------------------------------------------------
+
+    def _start_pinger(self) -> None:
+        if self._pinger is None or self._pinger.done():
+            self._pinger = asyncio.create_task(self._ping_loop())
+
+    async def _ping_loop(self) -> None:
+        while self.clients:  # stops when every page has gone; the next one restarts it
+            await asyncio.sleep(self.ping_interval)
+            await self.ping_round()
+
+    async def ping_round(self) -> None:
+        now = time.monotonic()
+        for client in list(self.clients):
+            if now - client.last_heard > self.silent_after:
+                await self._drop(client, CLOSE_SILENT)
+        clients = list(self.clients)
+        ping = {"type": "ping", "t": round(now * 1000, 1)}
+        results = await asyncio.gather(*(c.ws.send_json(ping) for c in clients),
+                                       return_exceptions=True)
+        for client, result in zip(clients, results):
+            if isinstance(result, Exception):
+                self.clients.discard(client)
+        await self.send_connections()
+
+    async def _replace_older_devices(self, team: int) -> None:
+        for old in [c for c in self.clients if c.team == team]:
+            self.takeovers[team] = self.takeovers.get(team, 0) + 1
+            await self._drop(old, CLOSE_REPLACED, {"type": "replaced"})
+
+    async def _drop(self, client: Client, code: int, last_words: dict | None = None) -> None:
+        """Forget a page and close its connection (without waiting long: it may be dead)."""
+        self.clients.discard(client)
+        try:
+            if last_words:
+                await asyncio.wait_for(client.ws.send_json(last_words), 1)
+            await asyncio.wait_for(client.ws.close(code=code), 1)
+        except Exception:
+            pass  # already gone
+
+    def connections(self) -> dict:
+        """For the host page: which teams have a device connected, and their ping."""
+        teams = []
+        for number in sorted(set(self.game.team_numbers) | {c.team for c in self.clients
+                                                              if c.team is not None}):
+            device = next((c for c in self.clients if c.team == number), None)
+            teams.append({
+                "team": number,
+                "connected": device is not None,
+                "ping_ms": device.ping_ms if device else None,
+                "takeovers": self.takeovers.get(number, 0),
+            })
+        return {
+            "type": "connections",
+            "teams": teams,
+            "hosts": [c.ping_ms for c in self.clients if c.is_host],
+            "boards": sum(1 for c in self.clients if c.role == "board"),
+        }
+
+    async def send_connections(self) -> None:
+        report = self.connections()
+        for client in [c for c in self.clients if c.is_host]:
+            try:
+                await client.ws.send_json(report)
+            except Exception:
                 self.clients.discard(client)
 
 

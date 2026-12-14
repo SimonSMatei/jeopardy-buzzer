@@ -3,6 +3,7 @@
 
 import { Connection } from "./connection.js";
 import { applyTheme } from "./theme.js";
+import { keepScreenAwake } from "./wake.js";
 
 const $ = (id) => document.getElementById(id);
 const teamNumber = Number(new URLSearchParams(location.search).get("team"));
@@ -10,6 +11,7 @@ const teamNumber = Number(new URLSearchParams(location.search).get("team"));
 let conn = null;
 let state = null;
 let connected = false;
+let replaced = false;   // another device took over this team
 let penaltyUntil = 0;  // pressed too early: can't buzz until this time
 let redrawTimer = null;
 
@@ -38,8 +40,6 @@ function startBuzzer() {
     onWelcome: (msg) => applyTheme(msg.theme, { snow: false }),
     onStatus: (isConnected) => {
       connected = isConnected;
-      $("connection").textContent = connected ? "CONNECTED" : "DISCONNECTED";
-      $("connection").className = connected ? "on" : "off";
       draw();
     },
     onState: (newState) => {
@@ -50,7 +50,12 @@ function startBuzzer() {
     onMessage: (msg) => {
       if (msg.type === "buzz_result") showResult(msg);
     },
+    onReplaced: () => {
+      replaced = true;
+      draw();
+    },
   });
+  keepScreenAwake();
 
   // pointerdown = the instant a finger lands (or a mouse button goes down). A "click"
   // would only come after the finger lifts again, which costs time.
@@ -69,6 +74,13 @@ function startBuzzer() {
 }
 
 function press() {
+  if (replaced) {
+    // "Use this device instead": take the team back (the other device gets this message).
+    replaced = false;
+    conn.open();
+    draw();
+    return;
+  }
   // If we're disconnected the press is dropped, never saved up to be sent later.
   if (!connected) return;
   conn.send({ type: "buzz" }); // first, before anything else: speed matters
@@ -90,6 +102,7 @@ function showResult(msg) {
 // ---------------------------------------------------------------------------
 
 function draw() {
+  drawBadge();
   const [look, main, sub] = whatToShow();
   $("button").dataset.look = look;
   $("main-text").textContent = main;
@@ -108,7 +121,15 @@ function draw() {
 }
 
 // Returns [look, big text, small text].
+function drawBadge() {
+  $("connection").textContent = connected ? "CONNECTED" : replaced ? "NOT IN USE" : "DISCONNECTED";
+  $("connection").className = connected ? "on" : "off";
+}
+
 function whatToShow() {
+  if (replaced) {
+    return ["locked", "Opened on another device", "Tap here to use this device instead"];
+  }
   if (!connected) return ["locked", "Offline", "Reconnecting…"];
   if (!state || state.phase === "setup") return ["wait", "Wait…", "The game hasn't started yet"];
 

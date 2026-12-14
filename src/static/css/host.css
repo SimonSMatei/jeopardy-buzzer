@@ -225,3 +225,11 @@ input {
   z-index: 100;
 }
 #toast.show { transform: translate(-50%, 0); }
+
+/* Connection line on each team card */
+.team-score .conn { font-size: .8rem; font-weight: 700; margin: .1rem 0 .3rem; }
+.conn.ok { color: #6fdc8c; }
+.conn.slow { color: #f7c948; }
+.conn.bad, .conn.off { color: #ff8a8a; }
+.team-score.buzzed .conn { color: #fff; }
+#conn-summary { font-size: .85rem; color: var(--text-dim); }

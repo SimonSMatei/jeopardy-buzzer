@@ -61,7 +61,7 @@ class GameError(Exception):
 
 @dataclass
 class GameSettings:
-    answer_seconds: float = 10.0      # default answer timer; a clue's "seconds" overrides it
+    answer_seconds: float = 6.0      # default answer timer; a clue's "seconds" overrides it
     # Pause between the buzz and the countdown starting, while the board's banner flashes,
     # so everyone sees who buzzed first. Keep in step with the flash in board.css.
     answer_grace_seconds: float = 1.2
@@ -355,6 +355,10 @@ class Game:
     @property
     def phase(self) -> Phase:
         return self._s.phase
+
+    @property
+    def team_numbers(self) -> list[int]:
+        return [t.number for t in self._s.teams]
 
     def penalty_left(self, team: int) -> float:
         """Seconds until this team may buzz again after pressing too early (0 = now)."""

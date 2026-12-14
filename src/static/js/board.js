@@ -3,6 +3,7 @@
 
 import { Connection } from "./connection.js";
 import { applyTheme } from "./theme.js";
+import { keepScreenAwake } from "./wake.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -200,6 +201,8 @@ window.addEventListener("resize", fitClueText);
 if (new URLSearchParams(location.search).has("autostart")) {
   $("start-overlay").classList.add("hidden");
 }
+
+keepScreenAwake(); // works for the TV board when it's opened as http://localhost
 
 $("start-overlay").addEventListener("click", () => {
   $("start-overlay").classList.add("hidden");

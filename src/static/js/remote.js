@@ -7,6 +7,7 @@
 
 import { HostLink } from "./host-link.js";
 import { applyTheme } from "./theme.js";
+import { keepScreenAwake } from "./wake.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -278,3 +279,4 @@ function showToast(message) {
 }
 
 link.start();
+keepScreenAwake();

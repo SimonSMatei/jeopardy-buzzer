@@ -209,6 +209,10 @@ It runs the whole game: the laptop is only needed for setup and as a backup.
 - Save the full game state to `state.json` after every change. If the server or laptop
   restarts, load it and continue the game where it left off.
 - Phones that reconnect get the current state immediately.
+- The server pings every page every 2 s. A page silent for 6 s is dropped (it may only
+  look connected, e.g. after a phone slept); pages treat 7 s without a message as a dead
+  connection and reconnect. Pages also check their connection the moment they come back
+  on screen.
 - No external CDNs: every asset (JS, fonts, sounds, QR code generation) is served
   locally so the app works with no internet.
 
@@ -218,6 +222,11 @@ It runs the whole game: the laptop is only needed for setup and as a backup.
 - Check that the venue Wi-Fi lets devices reach each other: some networks use "client
   isolation", which blocks this. Backup plan: a travel router or a phone hotspot.
 - Set the laptop to never sleep, and set up the TV as an extended display.
+- On every buzzer device and the host's phone, set the screen timeout to the longest
+  option (iPhone/iPad: Settings > Display & Brightness > Auto-Lock > Never; Android:
+  Settings > Display > Screen timeout). Browsers only let a page keep the screen on over
+  https, which our local pages don't use. A phone that does lock reconnects within a
+  second of being unlocked.
 - Run a full test game at the venue if possible.
 
 ## Out of scope for the first version

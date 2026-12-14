@@ -8,6 +8,7 @@ import { applyTheme } from "./theme.js";
 const $ = (id) => document.getElementById(id);
 
 let state = null;  // the latest state from the server
+let connections = null;  // the latest connection report (who's connected, pings)
 
 // ---------------------------------------------------------------------------
 // Connecting with the PIN (shared with the phone remote: see host-link.js)
@@ -17,6 +18,10 @@ const link = new HostLink({
   onWelcome: (msg) => applyTheme(msg.theme, { snow: false }),
   onState: render,
   onError: showToast,
+  onConnections: (report) => {
+    connections = report;
+    renderConnections();
+  },
   onNeedPin: (problem) => {
     $("pin-input").value = "";
     $("pin-error").textContent = problem;
@@ -255,9 +260,38 @@ function renderScores() {
       button.addEventListener("click", () => adjust(team, sign));
       fix.append(button);
     }
-    box.append(name, points, fix);
+    const conn = document.createElement("div");
+    conn.className = "conn";
+    conn.dataset.team = team.number;
+
+    box.append(name, points, conn, fix);
     panel.append(box);
   }
+  renderConnections();
+}
+
+// Each team card shows its device: connected or not, and its ping (yellow over 100 ms,
+// red over 250 ms). "switched" means another device took over that team.
+function renderConnections() {
+  if (!connections || !state) return;
+  for (const line of document.querySelectorAll(".team-score .conn")) {
+    const info = connections.teams.find((t) => t.team === Number(line.dataset.team));
+    let text = "No device";
+    let level = "off";
+    if (info?.connected) {
+      const ms = info.ping_ms;
+      text = ms === null ? "Connected" : `${Math.round(ms)} ms`;
+      level = ms === null || ms <= 100 ? "ok" : ms <= 250 ? "slow" : "bad";
+    }
+    if (info?.takeovers) text += ` · switched ×${info.takeovers}`;
+    line.textContent = `● ${text}`;
+    line.className = `conn ${level}`;
+  }
+  const playing = state.teams.length;
+  const online = connections.teams.filter(
+    (t) => t.connected && t.team <= playing).length;
+  $("conn-summary").textContent =
+    `Buzzers ${online}/${playing} · Host devices ${connections.hosts.length} · Boards ${connections.boards}`;
 }
 
 function adjust(team, sign) {

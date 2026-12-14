@@ -93,6 +93,10 @@
     };
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
+      if (msg.type === "ping") {  // answer the server's ping, or it drops us
+        ws.send(JSON.stringify({ type: "pong", t: msg.t }));
+        return;
+      }
       if (msg.type === "state") {
         $("state").textContent = JSON.stringify(msg.state, null, 2);
       } else {

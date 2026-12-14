@@ -1,11 +1,13 @@
 """Tests for the WebSocket hub: real connections to the app, no browser needed."""
 
+from contextlib import ExitStack
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from src.server.game import Game
-from src.server.hub import CLOSE_WRONG_PIN, Hub
+from src.server.hub import CLOSE_REPLACED, CLOSE_SILENT, CLOSE_WRONG_PIN, Hub
 from src.server.main import app
 
 from .test_game import make_questions
@@ -16,12 +18,15 @@ PIN = "1234"
 @pytest.fixture
 def client():
     app.state.hub = Hub(Game(make_questions()), PIN)
-    return TestClient(app)
+    # "with" = one shared event loop for every connection, like the real server.
+    # The ExitStack closes every connection connect() opened when the test ends.
+    with TestClient(app) as test_client, ExitStack() as test_client.open_connections:
+        yield test_client
 
 
 def connect(client, **hello):
     """Open a connection, say hello, and skip past the welcome + first state."""
-    ws = client.websocket_connect("/ws").__enter__()
+    ws = client.open_connections.enter_context(client.websocket_connect("/ws"))
     ws.send_json({"type": "hello", **hello})
     assert ws.receive_json()["type"] == "welcome"
     assert ws.receive_json()["type"] == "state"
@@ -165,3 +170,71 @@ def test_garbage_messages_do_not_crash_the_server(client):
 @pytest.mark.parametrize("path", ["/", "/board", "/host", "/remote", "/buzz?team=1", "/dev"])
 def test_every_page_loads(client, path):
     assert client.get(path).status_code == 200
+
+
+# ----------------------------------------------------------------------------
+# Pings, silent pages and one device per team (a fast clock: ping every 0.05 s)
+# ----------------------------------------------------------------------------
+
+@pytest.fixture
+def fast_client():
+    app.state.hub = Hub(Game(make_questions()), PIN, ping_interval=0.05, silent_after=0.4)
+    with TestClient(app) as test_client, ExitStack() as test_client.open_connections:
+        yield test_client
+
+
+def answer_pings(ws, until_type):
+    """Reply to every ping (like a real page does) until a message of until_type."""
+    while True:
+        msg = ws.receive_json()
+        if msg["type"] == "ping":
+            ws.send_json({"type": "pong", "t": msg["t"]})
+        elif msg["type"] == until_type:
+            return msg
+
+
+def test_host_sees_each_teams_ping(fast_client):
+    host = connect(fast_client, role="host", pin=PIN)
+    host.send_json({"type": "setup", "team_count": 4})
+    phone = connect(fast_client, role="team", team=2)
+    ping = next_of_type(phone, "ping")
+    phone.send_json({"type": "pong", "t": ping["t"]})  # what every real page does
+
+    while True:  # the host keeps answering its own pings while it waits
+        report = answer_pings(host, "connections")
+        team2 = next((t for t in report["teams"] if t["team"] == 2), None)
+        if team2 and team2["ping_ms"] is not None:  # earlier reports: no ping yet
+            break
+    assert team2["connected"] is True
+    assert 0 <= team2["ping_ms"] < 1000
+    team1 = next(t for t in report["teams"] if t["team"] == 1)
+    assert team1 == {"team": 1, "connected": False, "ping_ms": None, "takeovers": 0}
+
+
+def test_a_bad_pong_is_ignored(client):
+    board = connect(client, role="board")
+    board.send_json({"type": "pong", "t": "not a number"})
+    board.send_json({"type": "buzz", "team": "x"})  # any reply proves it's still running
+    assert board.receive_json()["type"] == "error"
+
+
+def test_newest_device_takes_over_a_team(client):
+    host = connect(client, role="host", pin=PIN)
+    old_phone = connect(client, role="team", team=3)
+    connect(client, role="team", team=3)  # a second device opens team 3
+    assert next_of_type(old_phone, "replaced") == {"type": "replaced"}
+    with pytest.raises(WebSocketDisconnect) as closed:
+        old_phone.receive_json()
+    assert closed.value.code == CLOSE_REPLACED
+    report = next_of_type(host, "connections")
+    while next((t for t in report["teams"] if t["team"] == 3), {}).get("takeovers") != 1:
+        report = next_of_type(host, "connections")
+    assert next(t for t in report["teams"] if t["team"] == 3)["connected"] is True
+
+
+def test_a_page_that_stops_answering_is_dropped(fast_client):
+    phone = connect(fast_client, role="team", team=1)
+    with pytest.raises(WebSocketDisconnect) as closed:
+        while True:
+            phone.receive_json()  # receives pings but never answers them
+    assert closed.value.code == CLOSE_SILENT
