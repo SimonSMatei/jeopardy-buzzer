@@ -1,16 +1,54 @@
 // The TV screen. It never decides anything itself: it draws whatever state the server
 // sends. Keys 1-6 work as buzzers for teams 1-6 (same rules as the phones).
+// M mutes and unmutes the sounds; F goes full screen.
 
 import { Connection } from "./connection.js";
 import { applyTheme } from "./theme.js";
+import { play, setMuted, unlockSound } from "./sounds.js";
 import { keepScreenAwake } from "./wake.js";
 
 const $ = (id) => document.getElementById(id);
 
+let soundsOn = true; // config.json "sounds"; M toggles it during the game
+
 const conn = new Connection(() => ({ type: "hello", role: "board" }), {
-  onWelcome: (msg) => applyTheme(msg.theme),
-  onState: render,
+  onWelcome: (msg) => {
+    applyTheme(msg.theme);
+    soundsOn = msg.sounds !== false;
+    showMuted();
+  },
+  onState: (state) => {
+    playSoundsFor(previous, state);
+    previous = state;
+    render(state);
+  },
 });
+
+// ---------------------------------------------------------------------------
+// Sounds: worked out by comparing the new state with the one before it
+// ---------------------------------------------------------------------------
+
+let previous = null; // the last state (null after loading: no sounds for old news)
+
+function playSoundsFor(before, now) {
+  if (!before) return;
+  const sameClue = before.clue && now.clue
+    && before.clue.category_index === now.clue.category_index
+    && before.clue.row === now.clue.row;
+  // A real buzz goes from "open" to "answering" with nobody new on the wrong list. Undo
+  // can make the same move (undoing a Wrong), but it also takes a team OFF that list,
+  // so it doesn't replay the buzz.
+  const buzzed = before.phase === "open" && now.phase === "answering"
+    && now.wrong_teams.length === before.wrong_teams.length;
+  if (buzzed) play("buzz");
+  else if (now.result && !before.result) play("correct");
+  else if (sameClue && now.wrong_teams.length > before.wrong_teams.length) play("wrong");
+}
+
+function showMuted() {
+  setMuted(!soundsOn);
+  $("muted-badge").classList.toggle("hidden", soundsOn);
+}
 
 // ---------------------------------------------------------------------------
 // Drawing the state
@@ -129,6 +167,7 @@ function renderScores(state) {
 // ---------------------------------------------------------------------------
 
 let timer = null; // { deadline, total } while a team is answering
+let timeUpPlayedFor = null; // the buzz the time's-up beeps were played for (only once)
 
 function showBanner(state) {
   const team = state.teams.find((t) => t.number === state.buzzed_team);
@@ -164,6 +203,10 @@ function tick() {
   $("timer-bar").style.width = `${(shown / timer.total) * 100}%`;
   $("timer-text").textContent = left > 0 ? Math.ceil(shown) : "TIME!";
   $("buzz-banner").classList.toggle("time-up", left === 0);
+  if (left === 0 && timeUpPlayedFor !== lastBuzzKey) {
+    timeUpPlayedFor = lastBuzzKey;
+    play("timeUp");
+  }
   // Keep going until time is up; the loop also stops when stopTimer() clears timer.
   if (left > 0) requestAnimationFrame(tick);
   else timer = null;
@@ -205,14 +248,19 @@ if (new URLSearchParams(location.search).has("autostart")) {
 keepScreenAwake(); // works for the TV board when it's opened as http://localhost
 
 $("start-overlay").addEventListener("click", () => {
+  unlockSound();
   $("start-overlay").classList.add("hidden");
   document.documentElement.requestFullscreen?.().catch(() => {});
 });
 
 document.addEventListener("keydown", (event) => {
   if (event.repeat) return; // holding a key down sends repeats; one press = one buzz
+  unlockSound(); // any key also counts as "the user allowed sound" (e.g. with ?autostart)
   if (event.key >= "1" && event.key <= "6") {
     conn.send({ type: "buzz", team: Number(event.key) });
+  } else if (event.key === "m") {
+    soundsOn = !soundsOn;
+    showMuted();
   } else if (event.key === "f") {
     document.documentElement.requestFullscreen?.().catch(() => {});
   }

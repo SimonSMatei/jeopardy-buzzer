@@ -31,6 +31,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass, field
+from typing import Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -94,12 +95,15 @@ class HelloError(Exception):
 class Hub:
     def __init__(self, game: Game, pin: str, theme: str = "classic",
                  remote_mode: str = "tap", ping_interval: float = 2.0,
-                 silent_after: float = 6.0):
+                 silent_after: float = 6.0, sounds: bool = True,
+                 save: Callable[[dict], None] | None = None):
         self.game = game
         self.pin = pin
         # Sent to every page in its welcome message:
         self.theme = theme
         self.remote_mode = remote_mode  # phone remote: "tap" or "hold" to open buzzers
+        self.sounds = sounds            # the TV board plays sounds
+        self.save = save                # called with game.snapshot() after every change
         self.clients: set[Client] = set()
         self.ping_interval = ping_interval
         self.silent_after = silent_after
@@ -127,7 +131,8 @@ class Hub:
         self._start_pinger()
         try:
             await ws.send_json({"type": "welcome", "role": client.role, "team": client.team,
-                                "theme": self.theme, "remote_mode": self.remote_mode})
+                                "theme": self.theme, "remote_mode": self.remote_mode,
+                                "sounds": self.sounds})
             await self._send_state(client, *self._states())
             await self.send_connections()
             while True:
@@ -229,7 +234,9 @@ class Hub:
         await client.ws.send_json({"type": "state", "state": state})
 
     async def broadcast(self) -> None:
-        """Send the current state to every connected page, all at once."""
+        """Send the current state to every connected page, all at once. Every change to
+        the game comes through here, so it's also where the game gets saved."""
+        self._save()
         board_state, host_state = self._states()
         clients = list(self.clients)
         results = await asyncio.gather(
@@ -239,6 +246,15 @@ class Hub:
         for client, result in zip(clients, results):
             if isinstance(result, Exception):
                 self.clients.discard(client)
+
+    def _save(self) -> None:
+        if self.save is None:
+            return
+        try:
+            self.save(self.game.snapshot())
+        except OSError as e:
+            # Don't stop the game over it, but make it visible in the server window.
+            print(f"WARNING: couldn't save the game: {e}")
 
     # ------------------------------------------------------------------
     # Pings, silent pages and the host's connection panel

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import copy
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Callable
 
@@ -280,6 +280,52 @@ class Game:
         return self._undo_stack[-1][0] if self._undo_stack else None
 
     # ------------------------------------------------------------------
+    # Saving and restoring (so a restart doesn't lose the game)
+    # ------------------------------------------------------------------
+
+    def snapshot(self) -> dict:
+        """Everything needed to carry on after a restart, as plain JSON-ready data.
+        Clock times (answer timer, early-buzz penalties) aren't saved: they mean nothing
+        after a restart. restore() restarts the answer timer instead."""
+        return {
+            "version": SAVE_VERSION,
+            "board_shape": self._board_shape(),
+            "state": _state_to_dict(self._s),
+            "undo": [{"label": label, "state": _state_to_dict(s)}
+                     for label, s in self._undo_stack],
+        }
+
+    def restore(self, data: dict) -> None:
+        """Carry on from a snapshot(). Raises ValueError if it doesn't fit these questions
+        (e.g. the questions file now has a different number of clues)."""
+        if data.get("version") != SAVE_VERSION:
+            raise ValueError("it was saved by a different version of this app")
+        if data.get("board_shape") != self._board_shape():
+            raise ValueError("the questions file has changed shape since it was saved")
+        try:
+            state = _state_from_dict(data["state"])
+            undo = [(u["label"], _state_from_dict(u["state"])) for u in data["undo"]]
+        except (KeyError, TypeError, ValueError) as e:
+            raise ValueError(f"it's damaged ({e!r})") from e
+        self._s = state
+        self._undo_stack = undo
+        if state.phase == Phase.ANSWERING:
+            state.answer_started = self.clock()  # their answer timer starts again
+
+    @property
+    def summary(self) -> str:
+        """One line for the server window, e.g. "5 teams, 12 clues played"."""
+        if self._s.phase == Phase.SETUP:
+            return "on the setup screen"
+        played = len(self._s.used)
+        return f"{len(self._s.teams)} teams, {played} clue{'' if played == 1 else 's'} played"
+
+    def _board_shape(self) -> list[int]:
+        # Number of clues in each category. Fixing a typo in a clue keeps the same shape,
+        # so the saved game still fits; adding or removing clues doesn't.
+        return [len(c.clues) for c in self.questions.categories]
+
+    # ------------------------------------------------------------------
     # What the pages get to see
     # ------------------------------------------------------------------
 
@@ -408,3 +454,34 @@ class Game:
         label says what the action was, for the host's Undo button."""
         # deepcopy = a full independent copy, so later changes don't touch the saved one.
         self._undo_stack.append((label, copy.deepcopy(self._s)))
+
+
+# ----------------------------------------------------------------------
+# Turning the state into JSON and back (for state.json)
+# ----------------------------------------------------------------------
+
+SAVE_VERSION = 1  # bump if the saved format changes, so old files aren't misread
+
+
+def _state_to_dict(s: _State) -> dict:
+    return {
+        "phase": s.phase,
+        "teams": [asdict(t) for t in s.teams],
+        "used": sorted(list(u) for u in s.used),  # JSON has no sets or tuples
+        "current": list(s.current) if s.current else None,
+        "buzzed_team": s.buzzed_team,
+        "wrong_teams": sorted(s.wrong_teams),
+        "result": s.result,
+    }
+
+
+def _state_from_dict(d: dict) -> _State:
+    return _State(
+        phase=Phase(d["phase"]),
+        teams=[Team(**t) for t in d["teams"]],
+        used={(c, r) for c, r in d["used"]},
+        current=tuple(d["current"]) if d["current"] else None,
+        buzzed_team=d["buzzed_team"],
+        wrong_teams=set(d["wrong_teams"]),
+        result=d["result"],
+    )

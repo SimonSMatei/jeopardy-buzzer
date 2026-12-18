@@ -417,7 +417,7 @@ def test_timer_waits_for_the_banner_flash_before_counting(game, clock):
     game.buzz(1)
     clock.advance(1.0)  # still flashing (grace is 1.2 s)
     state = game.state_for_board()
-    assert state["answer_seconds_left"] == 10
+    assert state["answer_seconds_left"] == game.settings.answer_seconds  # not counting yet
     assert state["answer_grace_left"] == 0.2
 
 
@@ -426,8 +426,9 @@ def test_timer_uses_default_seconds(game, clock):
     game.buzz(1)
     clock.advance(1.2 + 3)  # flash, then 3 seconds of countdown
     state = game.state_for_board()
-    assert state["answer_seconds"] == 10
-    assert state["answer_seconds_left"] == 7
+    total = game.settings.answer_seconds  # whatever the default is (6 s right now)
+    assert state["answer_seconds"] == total
+    assert state["answer_seconds_left"] == total - 3
     assert state["answer_grace_left"] == 0
 
 
@@ -442,3 +443,55 @@ def test_timer_never_goes_below_zero(game, clock):
     game.buzz(1)
     clock.advance(60)
     assert game.state_for_board()["answer_seconds_left"] == 0
+
+
+# ----------------------------------------------------------------------------
+# Saving and restoring (state.json)
+# ----------------------------------------------------------------------------
+
+def restarted(g, clock):
+    """What run.py does after a restart: a new Game, restored from the saved data
+    (sent through JSON, exactly like the real file)."""
+    data = json.loads(json.dumps(g.snapshot()))
+    fresh = Game(make_questions(), GameSettings(), clock=clock)
+    fresh.restore(data)
+    return fresh
+
+
+def test_a_restart_carries_on_the_same_game(game, clock):
+    game.select_clue(0, 1)
+    game.open_buzzing()
+    game.buzz(2)
+    game.correct()  # Team 2 +200, answer showing
+    game.adjust_score(3, -50)
+
+    g = restarted(game, clock)
+    assert g.state_for_host() == game.state_for_host()
+    g.undo()  # the undo history survives too
+    assert g.score(3) == 0
+    g.undo()
+    assert g.score(2) == 0 and g.phase == Phase.ANSWERING
+
+
+def test_a_restart_mid_answer_restarts_their_timer(game, clock):
+    game.select_clue(0, 0)
+    game.open_buzzing()
+    game.buzz(1)
+    clock.advance(5)
+    g = restarted(game, clock)
+    assert g.phase == Phase.ANSWERING
+    assert g.state_for_board()["answer_seconds_left"] == g.settings.answer_seconds
+
+
+def test_a_save_from_a_different_board_is_refused(game, clock):
+    data = game.snapshot()
+    data["board_shape"] = [5, 5, 5]
+    with pytest.raises(ValueError, match="changed shape"):
+        Game(make_questions(), clock=clock).restore(data)
+
+
+def test_a_damaged_save_is_refused(game, clock):
+    data = game.snapshot()
+    del data["state"]["teams"]
+    with pytest.raises(ValueError, match="damaged"):
+        Game(make_questions(), clock=clock).restore(data)

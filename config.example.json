@@ -1,0 +1,10 @@
+{
+  "_comment": "Copy this file to config.json and change what you need. Leave a setting out to use its default.",
+  "pin": null,
+  "theme": "auto",
+  "remote_mode": "tap",
+  "sounds": true,
+  "answer_seconds": 6,
+  "deduct_on_wrong": true,
+  "early_penalty_seconds": 0.5
+}

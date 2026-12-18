@@ -36,7 +36,7 @@ buzzed first, and only the host can change scores.
   Christmas (titles, Christmas theme only). License files sit next to the fonts.
 - Two themes: "christmas" (deep green, gold, red accents, light snowfall) and "classic"
   (deep blue and gold). The server picks Christmas automatically in December and classic
-  the rest of the year; `config.json` will be able to force one. Add `?theme=christmas`
+  the rest of the year; `config.json` can force one. Add `?theme=christmas`
   or `?theme=classic` to any page's address to preview a theme.
 - Board: scores in a strip along the bottom, each team shown with its name and color.
 - Buzz moment: a banner in the team's color appears below the clue (the clue stays
@@ -54,7 +54,12 @@ buzzed first, and only the host can change scores.
 - A one-time "Click to start" overlay so the browser allows sound to play.
 - When a clue is selected: full-screen clue text.
 - When a team buzzes in: big banner with the team name and color, plus a sound.
-- Shows a simple countdown timer while a team answers (length configurable, default 10 s).
+- Shows a simple countdown timer while a team answers (length configurable, default 6 s).
+- Sounds (made by the browser with Web Audio, so no sound files and no copyright
+  questions): a rising arpeggio when a team buzzes in, a bell for Correct, a low buzzer
+  for Wrong, three beeps when the answer timer runs out. Undo plays nothing. M mutes and
+  unmutes during the game ("Sound off" shows in the corner); `"sounds": false` in
+  `config.json` starts muted. Sound starts working after the "Click to start" click.
 - At the start of the game: a QR code for each team that opens that team's buzzer page.
 
 ### 2. `/host` - host controls (laptop or the host's phone)
@@ -189,9 +194,23 @@ It runs the whole game: the laptop is only needed for setup and as a backup.
 
 ## Config (`config.json`)
 
-- Default number of teams (5) and default team names. Colors are fixed (see Teams and colors).
-- Answer timer length, wrong-answer deduction on/off, early-buzz penalty length.
-- Remote button mode: "tap" (default) or "hold".
+Optional: without it, every setting uses its default. Copy `config.example.json` (which
+lists every setting with its default) to `config.json` and change what you need. It's
+kept out of git because it can hold the PIN. The server checks it at startup and lists
+every problem at once (e.g. a misspelled setting) instead of starting with a wrong value.
+
+| Setting | Default | |
+|---|---|---|
+| `pin` | `null` | 4-8 digits in quotes, e.g. `"2412"`; `null` = random PIN each start |
+| `theme` | `"auto"` | `"auto"` (Christmas in December), `"christmas"` or `"classic"` |
+| `remote_mode` | `"tap"` | `"tap"` or `"hold"` to open buzzers on the phone remote |
+| `sounds` | `true` | sounds on the TV board |
+| `answer_seconds` | `6` | answer timer; a clue's own `seconds` overrides it |
+| `deduct_on_wrong` | `true` | take points off for a wrong answer |
+| `early_penalty_seconds` | `0.5` | early-buzz penalty; 0 turns it off |
+
+Keys starting with `_` (like `"_comment"`) are notes and ignored. Default team count and
+names stay on the setup screen for now.
 
 ## Host PIN
 
@@ -206,8 +225,16 @@ It runs the whole game: the laptop is only needed for setup and as a backup.
 
 ## Reliability
 
-- Save the full game state to `state.json` after every change. If the server or laptop
-  restarts, load it and continue the game where it left off.
+- Save the full game state to `state.json` after every change (teams, scores, played
+  clues, the clue on screen, and the undo history). It's written to a temporary file and
+  then swapped in, so a power cut mid-save can't leave half a file.
+- On startup, if `state.json` exists, the game carries on where it left off; the server
+  window says so ("carrying on the saved game (5 teams, 12 clues played)"). Pages
+  reconnect by themselves, and a team that was answering gets a fresh answer timer.
+  "Reset game" on the host page starts a new game (and is saved too).
+- A save that doesn't fit (the questions file now has a different number of clues, or
+  the file is damaged) isn't used: it's renamed to `state.old.json` and a new game
+  starts. Fixing a typo in a clue keeps the save usable.
 - Phones that reconnect get the current state immediately.
 - The server pings every page every 2 s. A page silent for 6 s is dropped (it may only
   look connected, e.g. after a phone slept); pages treat 7 s without a message as a dead
@@ -240,17 +267,19 @@ It runs the whole game: the laptop is only needed for setup and as a backup.
    scoring, undo, questions loading. Split into small reviewed steps:
    1. Project skeleton (done)
    2. Load and check questions (done)
-   3. Game logic in plain Python, with tests
-   4. WebSocket hub
-   5. `/board` page
-   6. `/host` page (laptop): setup screen, host PIN, scoring, keyboard shortcuts
+   3. Game logic in plain Python, with tests (done)
+   4. WebSocket hub (done)
+   5. `/board` page (done)
+   6. `/host` page (laptop): setup screen, host PIN, scoring, keyboard shortcuts (done)
    7. `/remote` page (host's phone), moved up from milestone 2 because it matters most
-      for the venue test on December 12
+      for the venue test on December 12 (done)
    8. Questions upload on the `/host` setup screen (was "6b")
    9. End-to-end test game, then commit
 2. `/buzz` team phone pages: lockout rules, connection status, reconnect, ping display,
-   newest device takes over a team.
-3. Sound effects, timer, QR codes, saving and restoring state, the buzz log.
+   newest device takes over a team. (Done; venue test on December 12 passed.)
+3. Saving and restoring state, `config.json`, sound effects (done December 14). Next:
+   Final Jeopardy and Daily Doubles, played like the TV show. Later if time allows: QR
+   codes, the buzz log, questions upload.
 4. Polish and a full test game with 5 real phones. Optional: Daily Double / Final Jeopardy.
 5. Easy setup for non-coders (after the event deadline is safe):
    - Move all dependencies into `pyproject.toml` (with a "dev" group for test tools),

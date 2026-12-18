@@ -255,3 +255,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #buzz-banner.flash, #view-clue.buzz-open { animation: none; }
 }
+
+/* ---- "Sound off" corner label --------------------------------------------- */
+#muted-badge {
+  position: fixed; top: .6rem; right: .8rem; z-index: 20;
+  padding: .25rem .7rem; border-radius: 999px;
+  background: rgba(0, 0, 0, .55); color: #fff; font-size: .9rem; font-weight: 700;
+}
+#muted-badge.hidden { display: none; }
